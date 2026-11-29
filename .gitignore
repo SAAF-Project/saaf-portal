@@ -51,3 +51,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Private review provisioning is outside this checkout; never vendor local copies.
+private-agent-reviews*.json
+.private-reviews/

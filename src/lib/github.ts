@@ -1,5 +1,6 @@
-import { readFileSync } from "fs";
-import { join } from "path";
+import { getReviewedAgents, type ReviewedAgent } from "./agent-reviews";
+export { getReviewedAgents } from "./agent-reviews";
+export type { ReviewedAgent } from "./agent-reviews";
 
 const GITHUB_PAT = process.env.GITHUB_PAT!;
 const API = "https://api.github.com";
@@ -8,48 +9,6 @@ const REPO = "SAAF-Project/SAAF-Project";
 
 // Repos that aren't agents (meta repos)
 export const META_REPOS = new Set(["saaf-portal", "SAAF-Project", "website"]);
-
-export interface ReviewedAgent {
-  category: string;
-  tags?: string[];
-  quality: {
-    hasTests: boolean;
-    testCount?: number;
-    hasSamples: boolean;
-    notes?: string;
-  };
-}
-
-// Reviewed-agent metadata drives the agent-library "reviewed" badge AND the
-// leaderboard's Agent Builder bonus. Source of truth: public/data/agent-reviews.json
-// (records with verdict:"reviewed"). Kept as versioned data — not a hardcoded
-// const — so the full review log is reusable (UI, leaderboard, saaf-pr-review skill).
-interface AgentReviewRecord extends ReviewedAgent {
-  repo: string;
-  verdict: string;
-}
-
-let reviewedCache: Record<string, ReviewedAgent> | null = null;
-
-export function getReviewedAgents(): Record<string, ReviewedAgent> {
-  if (reviewedCache) return reviewedCache;
-  const map: Record<string, ReviewedAgent> = {};
-  try {
-    const raw = readFileSync(
-      join(process.cwd(), "public", "data", "agent-reviews.json"),
-      "utf-8"
-    );
-    const data = JSON.parse(raw) as { reviews: AgentReviewRecord[] };
-    for (const r of data.reviews) {
-      if (r.verdict !== "reviewed") continue;
-      map[r.repo] = { category: r.category, tags: r.tags, quality: r.quality };
-    }
-  } catch {
-    // Missing/invalid file → no reviewed agents (keeps build & runtime green).
-  }
-  reviewedCache = map;
-  return map;
-}
 
 // Cache TTLs in seconds — tuned per endpoint type
 export const CACHE_TTL = {

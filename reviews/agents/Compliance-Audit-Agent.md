@@ -14,11 +14,11 @@
 | Dependency manifest | ✓ |
 | Unit tests | ✓ 82 |
 | Sample inputs/outputs | ✓ |
-| AUDIT-CRITERIA.md | ✓ merged |
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
 
 ## Assessment
 
-82 tests (164 subtests) pass; extensive sample data; AUDIT-CRITERIA.md merged.
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
 
 ## Reasoning
 

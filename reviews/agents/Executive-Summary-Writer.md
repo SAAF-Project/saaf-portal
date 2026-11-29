@@ -14,11 +14,11 @@
 | Dependency manifest | ✓ |
 | Unit tests | ✓ 64 |
 | Sample inputs/outputs | ✓ |
-| AUDIT-CRITERIA.md | ✓ merged |
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
 
 ## Assessment
 
-64 core tests pass offline; samples included; AUDIT-CRITERIA.md merged. Open PR #2 (prompt-injection hardening) not merged: conflicts + rewrites evidence.
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
 
 ## Reasoning
 

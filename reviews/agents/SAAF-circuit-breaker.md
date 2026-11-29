@@ -14,7 +14,7 @@
 | Dependency manifest | checked |
 | Unit tests | 34 passing |
 | Sample inputs/outputs | checked |
-| AUDIT-CRITERIA.md | merged |
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
 
 ## Assessment
 
@@ -22,4 +22,4 @@ Python CLI suite: 34 tests pass offline, no API key or network. Full pipeline ru
 
 ## Reasoning
 
-Clears the bar: real runnable CLI with a dependency manifest, passing tests, sample data and a strong AUDIT-CRITERIA.md with an honestly-disclosed gap (the live web-app path isn't independently verified).
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
