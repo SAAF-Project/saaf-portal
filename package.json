@@ -12,15 +12,15 @@
   },
   "dependencies": {
     "@octokit/rest": "^22.0.1",
-    "@prisma/adapter-pg": "^7.8.0",
-    "@prisma/client": "^7.8.0",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.1",
     "camera-controls": "^3.1.2",
     "dotenv": "^17.4.2",
     "js-yaml": "^4.3.2",
     "next": "16.4.6",
-    "next-auth": "^4.24.14",
+    "next-auth": "4.24.15",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "react-markdown": "^10.1.0",
@@ -37,10 +37,15 @@
     "@types/three": "^0.186.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "prisma": "^7.8.0",
+    "prisma": "7.10.1",
     "tailwindcss": "^4",
     "tsx": "^4.21.0",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.5"
+    }
   }
 }
