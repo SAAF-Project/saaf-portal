@@ -11,6 +11,8 @@ import { calculateScores, buildActivity } from "@/lib/scoring";
 import type { Plan } from "@/types";
 import { loadPlans } from "@/lib/progress-data";
 
+import { getReviewSnapshot } from "@/lib/agent-reviews";
+
 let cachedData: {
   prCache: PRCache;
   timestamp: number;
@@ -18,6 +20,7 @@ let cachedData: {
 
 let cachedAgent: {
   data: AgentContributions;
+  reviewRevision: string;
   timestamp: number;
 } | null = null;
 
@@ -33,11 +36,12 @@ async function getCachedPRs(): Promise<PRCache> {
 }
 
 async function getCachedAgentContributions(): Promise<AgentContributions> {
-  if (cachedAgent && Date.now() - cachedAgent.timestamp < CACHE_TTL) {
+  const reviews = getReviewSnapshot();
+  if (cachedAgent && cachedAgent.reviewRevision === reviews.revision && Date.now() - cachedAgent.timestamp < CACHE_TTL) {
     return cachedAgent.data;
   }
-  const data = await fetchAgentContributions();
-  cachedAgent = { data, timestamp: Date.now() };
+  const data = await fetchAgentContributions(reviews.agents);
+  cachedAgent = { data, timestamp: Date.now(), reviewRevision: reviews.revision };
   return data;
 }
 

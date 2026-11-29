@@ -282,3 +282,8 @@ See `CLAUDE.md` for AI-specific guidance — Prisma 7 quirks, build gotchas, and
 - Code: see repo settings
 - User data: stored only in Vercel Postgres. GDPR — users can request deletion via feedback button.
 - No real audit evidence is processed by the portal. Plans reference synthetic data only.
+
+
+## Review-data publication
+
+Only minimal metadata for repositories verified public belongs in `public/data/agent-reviews.json`. Private assessments are supplied through an optional server-only external file; see [review storage and deployment limits](reviews/README.md). Missing private provisioning leaves those reviewed badges/bonuses unavailable and is not a fresh negative or positive quality assessment. Synthetic tests cover parsing, revocation, publication boundaries and anonymous API refusal; production authentication, hosting configuration and historical-copy removal are separate checks.

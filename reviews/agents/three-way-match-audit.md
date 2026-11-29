@@ -15,12 +15,12 @@
 | Dependency manifest | ✓ `webapp/requirements.txt` |
 | Unit tests | ✗ |
 | Sample inputs/outputs | ✓ `webapp/sample_data/` (PO / GRN / invoice, incl. a mismatch case) + P2P CSVs |
-| AUDIT-CRITERIA.md | ✓ merged (incl. `audit-criteria-matrix.md`, `SECURITY.md`) |
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
 
 ## Assessment
 
-Deterministic 3-way match (PO ↔ goods receipt ↔ invoice) at header, line and document-total level, returning MATCH / WARNING / FAIL per line and overall. Not an LLM agent — and its `AUDIT-CRITERIA.md` says so explicitly instead of padding with AI frameworks.
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
 
 ## Reasoning
 
-The June blockers (no README, no manifest) are resolved and there is now a polished runnable interface with sample data. No tests, but it passes on samples + interface, per the `CUEC_Crosscheck` / `llm_owasp` precedent. Remaining nits for the owners: the `tools/scripts/` nesting is still there, the webapp README is in Dutch, and the branch divergence noted in `AUDIT-CRITERIA.md` should be reconciled.
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.

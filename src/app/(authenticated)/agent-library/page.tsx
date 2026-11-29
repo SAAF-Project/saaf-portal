@@ -247,9 +247,9 @@ export default function AgentLibraryPage() {
         <p>
           To mark an agent as reviewed: add a record with{" "}
           <code className="bg-surface2 px-1.5 py-0.5 rounded text-text">verdict: &quot;reviewed&quot;</code>{" "}
-          to <code className="bg-surface2 px-1.5 py-0.5 rounded text-text">public/data/agent-reviews.json</code>{" "}
+          to <code className="bg-surface2 px-1.5 py-0.5 rounded text-text">the approved review registry</code>{" "}
           with category, tags, and quality flags (full analysis lives in{" "}
-          <code className="bg-surface2 px-1.5 py-0.5 rounded text-text">reviews/agents/&lt;repo&gt;.md</code>). Other repos in the org appear automatically with
+          <code className="bg-surface2 px-1.5 py-0.5 rounded text-text">the permitted public analysis or private evidence store</code>). Other repos in the org appear automatically with
           their auto-detected status.
         </p>
       </div>

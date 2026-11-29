@@ -14,11 +14,11 @@
 | Dependency manifest | ✓ |
 | Unit tests | ✓ 38 |
 | Sample inputs/outputs | ✓ |
-| AUDIT-CRITERIA.md | ✓ merged |
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
 
 ## Assessment
 
-38 tests pass; line-numbered source + verify_citations() checks every file:line quote; AUDIT-CRITERIA.md merged. Nit: committed __pycache__, triplicated reviewer code.
+> Historical cross-repository comparison omitted from this public copy; the complete source is retained privately.
 
 ## Reasoning
 
