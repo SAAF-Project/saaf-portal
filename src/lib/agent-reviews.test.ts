@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { externalReviewFile, getReviewedAgents, parseRegistry } from "./agent-reviews";
+import { externalReviewFile, getReviewedAgents, getReviewSnapshot, parseRegistry } from "./agent-reviews";
 
 const dirs: string[] = [];
 const temp = () => { const dir = mkdtempSync(join(tmpdir(), "saaf-reviews-")); dirs.push(dir); return dir; };
@@ -48,6 +48,26 @@ describe("private review source", () => {
     const file = join(temp(), "outside.json");
     writeFileSync(file, "{}");
     expect(externalReviewFile(file, root)).toBe(realpathSync(file));
+  });
+  it("does not restore an overridden public verdict when the configured source fails", () => {
+    const name = Object.keys(getReviewedAgents(""))[0];
+    expect(name).toBeTruthy();
+    const file = join(temp(), "reviews.json");
+    writeFileSync(file, JSON.stringify({ reviews: [{ ...row, repo: name.toUpperCase(), verdict: "not-yet" }] }));
+    expect(getReviewedAgents(file)[name]).toBeUndefined();
+    writeFileSync(file, "broken");
+    expect(getReviewSnapshot(file).sourceStatus).toBe("unavailable");
+    expect(Object.keys(getReviewedAgents(file))).toHaveLength(0);
+    rmSync(file);
+    expect(Object.keys(getReviewedAgents(file))).toHaveLength(0);
+    expect(getReviewedAgents("")[name]).toBeDefined();
+  });
+  it("rejects ambiguous duplicate identities instead of accepting the last positive", () => {
+    expect(parseRegistry({ reviews: [{ ...row, verdict: "not-yet" }, { ...row, repo: row.repo.toUpperCase() }] })).toBeNull();
+    const file = join(temp(), "reviews.json");
+    writeFileSync(file, JSON.stringify({ reviews: [row, row] }));
+    expect(getReviewSnapshot(file).sourceStatus).toBe("unavailable");
+    expect(Object.keys(getReviewedAgents(file))).toHaveLength(0);
   });
 });
 

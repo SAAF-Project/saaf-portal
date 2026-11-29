@@ -5,6 +5,8 @@ import { getPrisma } from "@/lib/prisma";
 import { fetchAgentLibrary, repoHasAuditCriteria } from "@/lib/github";
 import type { ReadinessRepo, ClaimRole } from "@/types";
 
+import { getReviewSnapshot } from "@/lib/agent-reviews";
+
 const ROLES: ClaimRole[] = ["dev", "auditor"];
 const MAX_TEAM_SIZE = 6;
 const MAX_CLAIMS_PER_USER = 2;
@@ -14,12 +16,14 @@ const MAX_CLAIMS_PER_USER = 2;
 let repoCache: {
   data: Omit<ReadinessRepo, "claim">[];
   ts: number;
+  reviewRevision: string;
 } | null = null;
 const REPO_CACHE_TTL = 10 * 60_000;
 
 async function loadRepos(): Promise<Omit<ReadinessRepo, "claim">[]> {
-  if (repoCache && Date.now() - repoCache.ts < REPO_CACHE_TTL) return repoCache.data;
-  const agents = await fetchAgentLibrary();
+  const reviews = getReviewSnapshot();
+  if (repoCache && repoCache.reviewRevision === reviews.revision && Date.now() - repoCache.ts < REPO_CACHE_TTL) return repoCache.data;
+  const agents = await fetchAgentLibrary(reviews.agents);
   const data = await Promise.all(
     agents.map(async (a) => {
       const hasAuditCriteria = await repoHasAuditCriteria(a.name);
@@ -36,7 +40,7 @@ async function loadRepos(): Promise<Omit<ReadinessRepo, "claim">[]> {
       };
     })
   );
-  repoCache = { data, ts: Date.now() };
+  repoCache = { data, ts: Date.now(), reviewRevision: reviews.revision };
   return data;
 }
 

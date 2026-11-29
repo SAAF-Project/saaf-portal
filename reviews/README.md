@@ -23,7 +23,7 @@ A reviewed agent is a real, runnable agent — not a plan or README. It should h
 2. **Dependency manifest** (`requirements.txt` / `pyproject.toml` / `package.json` / …).
 3. Ideally **unit tests** and **sample inputs/outputs**.
 
-No-test agents can still be reviewed if they ship samples + a polished interface (precedent: `CUEC_Crosscheck`, `llm_owasp`).
+Earlier badge decisions sometimes accepted samples and an interface without tests. This is historical context and does not satisfy the current SAAF test standard.
 
 ## How to promote an agent
 
@@ -35,6 +35,6 @@ No-test agents can still be reviewed if they ship samples + a polished interface
 
 The file must have an absolute path resolving outside the checkout, including symlinks. Use a protected deployment-specific location; the loader is server-only and existing API session checks remain mandatory. Hosting that cannot provision an external runtime file needs a separately reviewed private-store adapter. Do not move the data back into Git to work around that limitation.
 
-The private file is reread, so removal or an explicit non-reviewed record revokes the previously loaded verdict. Invalid input never fabricates a reviewed record. Tests use only invented names and temporary files. Anonymous route tests verify rejection before loading repository or database data. This is not a test of production OAuth, per-repository permissions or a historical exposure assessment.
+The private file is reread, so removal or an explicit non-reviewed record revokes the previously loaded verdict. If a configured private source is missing or invalid, all effective reviewed metadata is unavailable; an old overridden public positive is not restored. Duplicate repository identities within a source are invalid, including case variants. Effective lookup keys use lowercase GitHub repository identity. Derived library, claims and leaderboard caches bind to the exact review snapshot, so a subsequent request sees a changed or revoked source without waiting for the old cache TTL. Tests use only invented names and temporary files. Anonymous route tests verify rejection before loading repository or database data. This is not a test of production OAuth, per-repository permissions or a historical exposure assessment.
 
 Review removals affect only the current tree. Previously published Git objects, deployed assets and caches require a separate exposure/retention review; a file deletion cannot erase copies already distributed.

@@ -153,7 +153,7 @@ async function repoHasCode(repoName: string): Promise<boolean> {
   return has;
 }
 
-export async function fetchAgentLibrary(): Promise<AgentRepo[]> {
+export async function fetchAgentLibrary(reviewedAgents: Record<string, ReviewedAgent> = getReviewedAgents()): Promise<AgentRepo[]> {
   const repos: AgentRepo[] = [];
   let page = 1;
 
@@ -169,7 +169,7 @@ export async function fetchAgentLibrary(): Promise<AgentRepo[]> {
     for (const repo of data) {
       if (META_REPOS.has(repo.name) || repo.archived) continue;
 
-      const reviewed = getReviewedAgents()[repo.name];
+      const reviewed = reviewedAgents[repo.name.toLowerCase()];
 
       // Fetch README
       let readmeExcerpt: string | null = null;
@@ -295,7 +295,7 @@ export type AgentContributions = Record<string, AgentContribution>;
 // (additions + deletions). Feeds the leaderboard's Agent Builder bonus.
 // Bots are excluded. Lines-changed is intentionally noisy (includes generated
 // files) but the consumer hard-caps it, so accuracy isn't critical here.
-export async function fetchAgentContributions(): Promise<AgentContributions> {
+export async function fetchAgentContributions(reviewedAgents: Record<string, ReviewedAgent> = getReviewedAgents()): Promise<AgentContributions> {
   const result: AgentContributions = {};
   let page = 1;
 
@@ -310,7 +310,7 @@ export async function fetchAgentContributions(): Promise<AgentContributions> {
 
     for (const repo of data) {
       if (META_REPOS.has(repo.name) || repo.archived) continue;
-      const reviewed = getReviewedAgents()[repo.name];
+      const reviewed = reviewedAgents[repo.name.toLowerCase()];
 
       // Quality gate — fetch README size only (not the full excerpt).
       let readmeSize = 0;
