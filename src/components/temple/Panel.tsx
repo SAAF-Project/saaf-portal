@@ -5,6 +5,9 @@ import { GlyphIcon } from "./GlyphIcon";
 import { KIND_LABEL, KIND_LABEL_PLURAL } from "./glyphs";
 import { DISCLAIMER, relationsOf, type RelationEdge } from "./relations";
 import { STAGES, progressColor, stageCounts, stageOf } from "./stages";
+import { AgentSections } from "./livingmap/AgentSections";
+import { agentKey } from "./livingmap/join";
+import type { LivingForPanel } from "./livingmap/panel";
 import type { AlertDefinition, AnnexItem, Focus, PartRecord, PhaseKey, PlanKind, PlanRecord, ProgressData, RepoStatus, Rollup } from "./types";
 
 const PHASES: { key: PhaseKey; label: string }[] = [
@@ -234,6 +237,7 @@ interface PanelProps {
   relationsOpen?: boolean; // open that section (in the dependency view)
   activeAlerts?: string[]; // alert ids the picture is filtered on
   onToggleAlert?: (id: string) => void; // makes the alert counts clickable: filter on that alert
+  living?: LivingForPanel; // the agent.yaml of the agent behind a plan, when the repo of the plan is an agent of the Living Map
 }
 
 /** A collapsible block. Only what matters at the current level is open; the rest is one click away. */
@@ -280,7 +284,7 @@ function Stat({ value, label, onInfo }: { value: string; label: ReactNode; onInf
 const PART_KICKER: Record<string, string> = { foundation: "Foundation", pillar: "Pillar", roof: "Roof" };
 const attention = (plans: PlanRecord[]) => plans.some((p) => p.alerts.some((a) => a.severity !== "info"));
 
-export function Panel({ data, focus, matches, filtersActive, onFocus, title, onInfo, onHide, relations, relationsOpen = false, activeAlerts, onToggleAlert }: PanelProps) {
+export function Panel({ data, focus, matches, filtersActive, onFocus, title, onInfo, onHide, relations, relationsOpen = false, activeAlerts, onToggleAlert, living }: PanelProps) {
   const plans = new Map(data.plans.map((p) => [p.slug, p]));
   const guidance = data.annex.guidance;
   const plansOf = (part: PartRecord) => part.plans.map((s) => plans.get(s)).filter((p): p is PlanRecord => !!p);
@@ -429,6 +433,24 @@ export function Panel({ data, focus, matches, filtersActive, onFocus, title, onI
             )}
           </Section>
         )}
+        {(living?.agentsOf.get(plan.slug) ?? []).map((agent, _i, all) => (
+          <div key={agent.repo} className="lm-plan-agent">
+            <h3>agent.yaml{all.length > 1 ? ` · ${agent.name}` : ""}</h3>
+            <AgentSections
+              agent={agent}
+              mapDate={living!.mapDate}
+              islandLabel={living!.islandLabel}
+              mismatches={living!.mismatches.get(agentKey(agent))}
+              byRepo={living!.byRepo}
+              hidePlan
+              canOpen={(repo) => living!.planOf.has(repo.toLowerCase())}
+              onOpenAgent={(repo) => {
+                const link = living!.planOf.get(repo.toLowerCase());
+                if (link) onFocus({ level: "plan", slug: link.slug });
+              }}
+            />
+          </div>
+        ))}
         <Section title="Placement" meta={`Track ${plan.track ?? "none"}`}>
           <p>
             Track {plan.track ?? "none"} ({plan.track_source}

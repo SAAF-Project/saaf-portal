@@ -13,6 +13,8 @@ import { TourShell } from "../TourShell";
 import { cleanRelations, relationsFor } from "./relations";
 import { isActive, makeMatcher, ownedBy, parseFilters, serializeFilters, toggle, type Filters, type Submitter } from "./filters";
 import { STAGES } from "./stages";
+import { livingForPanel } from "./livingmap/panel";
+import { useLivingMap } from "./livingmap/useLivingMap";
 import { ALL_VIEWS, splitHash, startingView, viewFromHash } from "./viewLink";
 import { buildViews, displayOptionsOf, findView, type ViewDefinition } from "./views";
 import type { VisualisationManifest } from "./visualisation";
@@ -126,6 +128,9 @@ export function ProgressApp({ data: raw, submitters, identity = null, assetBase 
   const [viewId, setViewId] = useState<string | null>(() => startingView(views.map((v) => v.id), window.location.hash, readStored(VIEW_KEY)));
   const viewRef = useRef(viewId);
   const view = findView(views, viewId);
+  // The Living Map data (the agent.yaml behind a plan) is fetched once something needs it: its own view, or a plan in the panel.
+  const livingMap = useLivingMap(viewId === "living-map" || focus.level === "plan");
+  const living = useMemo(() => livingForPanel(data, livingMap.payload), [data, livingMap.payload]);
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoTopic, setInfoTopic] = useState<"relations" | undefined>(undefined);
   const openInfo = (topic?: "relations") => {
@@ -381,7 +386,7 @@ export function ProgressApp({ data: raw, submitters, identity = null, assetBase 
               />
             )}
             {panelOpen && (
-              <Panel data={data} focus={focus} matches={matches} filtersActive={filtersActive} onFocus={open} title={view.title} onInfo={() => openInfo()} onHide={() => setPanelOpen(false)} relations={relations} relationsOpen={view.supports.relations} activeAlerts={filters.alerts} onToggleAlert={(id) => { changeFilters({ ...filters, alerts: toggle(filters.alerts, id) }, focus); setFiltersOpen(true); }} />
+              <Panel data={data} focus={focus} matches={matches} filtersActive={filtersActive} onFocus={open} title={view.title} onInfo={() => openInfo()} onHide={() => setPanelOpen(false)} relations={relations} relationsOpen={view.supports.relations} living={living} activeAlerts={filters.alerts} onToggleAlert={(id) => { changeFilters({ ...filters, alerts: toggle(filters.alerts, id) }, focus); setFiltersOpen(true); }} />
             )}
           </div>
         )}

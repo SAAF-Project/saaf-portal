@@ -4,6 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { withAnnexPart } from "./derive";
 import { Panel } from "./Panel";
+import { mergeAgent, normaliseManifest } from "./livingmap/normalise";
+import { livingForPanel } from "./livingmap/panel";
+import type { LivingMapAgent, LivingMapPayload } from "./livingmap/types";
 import { BUNDLED_RELATIONS, cleanRelations } from "./relations";
 import type { Focus, ProgressData } from "./types";
 
@@ -89,5 +92,46 @@ describe("side panel", () => {
     expect(html.match(/class="chip chip-btn/g)!.length).toBeGreaterThan(0);
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toContain("chip chip-btn on");
+  });
+});
+
+describe("agent.yaml in the panel of a plan", () => {
+  // Synthetic agents, put on the repos of plans of the bundled data at run time.
+  const withRepo = data.plans.find((p) => p.repo && p.repo_alternatives.length > 0) ?? data.plans.find((p) => p.repo)!;
+  const agentOn = (repoName: string, name: string, over: Record<string, unknown> = {}) =>
+    mergeAgent(`SAAF-Project/${repoName}`, undefined, normaliseManifest({ name, island: "planning", maturity: "building", mandate: { purpose: "Synthetic purpose.", allowed_tools: ["read"], forbidden_actions: ["change_own_config"], trusted_inputs: ["x"], human_approval_required_for: ["y"], evidence_policy: "cite", sharing: "standard_is_shared_mandate_is_private" }, ...over }), "read");
+  const payloadOf = (agents: LivingMapAgent[]): LivingMapPayload => ({ meta: { generated_at: "2026-11-29T22:19:42+00:00", islands: [], maturity_levels: [], summary: null }, agents, source: "live", manifests_read: agents.length, manifests_unreadable: 0 });
+  const renderWith = (agents: LivingMapAgent[], slug = withRepo.slug) =>
+    renderToStaticMarkup(<Panel data={data} focus={{ level: "plan", slug }} matches={() => true} filtersActive={false} onFocus={() => {}} title="The SAAF Temple" onInfo={() => {}} onHide={() => {}} living={livingForPanel(data, payloadOf(agents))} />);
+
+  it("is exactly as before when there is no Living Map data", () => {
+    const html = render({ level: "plan", slug: withRepo.slug });
+    expect(html).not.toContain("lm-plan-agent");
+    expect(text(html)).not.toContain("agent.yaml");
+  });
+
+  it("is as before for a plan whose repo is not an agent", () => {
+    const html = renderWith([agentOn("an-unrelated-repo", "Unrelated")]);
+    expect(html).not.toContain("lm-plan-agent");
+  });
+
+  it("adds the agent.yaml sections to the plan of an agent, without a plan section, with the mandate for signed-in members", () => {
+    const html = renderWith([agentOn(withRepo.repo!.name, "Linked Agent")]);
+    expect(html).toContain("lm-plan-agent");
+    expect(text(html)).toContain("agent.yaml");
+    const titles = sections(html).map((s) => s.title);
+    for (const wanted of ["Overview", "Status", "Dependencies", "Mandate"]) expect(titles).toContain(wanted);
+    expect(titles.filter((t) => t === "Plan")).toEqual([]); // the reader is already on the plan
+    expect(text(html)).toContain("Synthetic purpose.");
+    expect(text(html)).toContain("Visible to signed-in SAAF members only");
+    // it sits with the repository, before the placement
+    expect(html.indexOf("lm-plan-agent")).toBeLessThan(html.indexOf('<span class="sec-title">Placement'));
+  });
+
+  it("names each agent when a plan has more than one", () => {
+    if (withRepo.repo_alternatives.length === 0) return; // the bundled data has no plan with an alternative repo
+    const html = renderWith([agentOn(withRepo.repo!.name, "Main Agent"), agentOn(withRepo.repo_alternatives[0].name, "Copy Agent")]);
+    expect(text(html)).toContain("agent.yaml · Main Agent");
+    expect(text(html)).toContain("agent.yaml · Copy Agent");
   });
 });

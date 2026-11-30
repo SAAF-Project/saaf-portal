@@ -9,6 +9,7 @@ import { AgentSections } from "./AgentSections";
 import { columnsFor, FLAGS, focusKey, isFiltering, matchesAgent, NO_FILTER, selectedAgent, summarise, toggle, type AgentFilter } from "./board";
 import { shortRepo, whenUtc } from "./format";
 import { agentKey, joinPlansAndAgents } from "./join";
+import { islandLabeller } from "./panel";
 import type { LivingMapAgent, LivingMapPayload } from "./types";
 import { useLivingMap } from "./useLivingMap";
 import "./livingmap.css";
@@ -44,8 +45,7 @@ export function LivingMapBoard({ payload, loaded, data, focus, onFocus, panelOpe
   const agents = useMemo(() => payload?.agents ?? [], [payload]);
   const join = useMemo(() => joinPlansAndAgents(data.plans, agents), [data.plans, agents]);
   const byRepo = useMemo(() => new Map(agents.map((a) => [agentKey(a), a])), [agents]);
-  const islands = useMemo(() => new Map([...(payload?.meta.islands ?? []).map((i) => [i.id, i.label] as const), ...data.parts.map((p) => [p.id, p.name] as const)]), [payload, data.parts]);
-  const islandLabel = (id: string | null) => (id ? (islands.get(id) ?? id) : "not stated");
+  const islandLabel = useMemo(() => islandLabeller(payload, data.parts), [payload, data.parts]);
 
   const columns = useMemo(() => columnsFor(agents, data.parts), [agents, data.parts]);
   const mismatched = (a: LivingMapAgent) => join.mismatches.has(agentKey(a));

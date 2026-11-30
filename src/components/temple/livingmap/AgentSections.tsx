@@ -41,19 +41,23 @@ export interface AgentSectionsProps {
   byRepo: Map<string, LivingMapAgent>;
   onOpenAgent?: (repo: string) => void;
   onOpenPlan?: (slug: string) => void;
+  /** In the panel of a plan the plan is where the reader already is. */
+  hidePlan?: boolean;
+  /** Which dependencies can be opened; the others are written as plain text. Default: all that are on the map. */
+  canOpen?: (repo: string) => boolean;
 }
 
-export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = [], byRepo, onOpenAgent, onOpenPlan }: AgentSectionsProps) {
+export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = [], byRepo, onOpenAgent, onOpenPlan, hidePlan = false, canOpen = () => true }: AgentSectionsProps) {
   const stage = STAGES.find((s) => s.key === agent.maturity);
   const m = agent.manifest;
   const mandate = m?.mandate;
   const built = whenUtc(mapDate);
   const link = (repo: string) => {
     const other = byRepo.get(repo.toLowerCase());
-    return other && onOpenAgent ? (
+    return other && onOpenAgent && canOpen(repo) ? (
       <button key={repo} className="linkish" onClick={() => onOpenAgent(other.repo)}>{other.name}</button>
     ) : (
-      <span key={repo}>{shortRepo(repo)}{other ? "" : " (not on the map)"}</span>
+      <span key={repo}>{other ? other.name : `${shortRepo(repo)} (not on the map)`}</span>
     );
   };
   const joined = (repos: string[]) => (repos.length ? repos.map((r, i) => <span key={r}>{i > 0 && ", "}{link(r)}</span>) : <span className="hint">none</span>);
@@ -120,6 +124,7 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         </Sec>
       )}
 
+      {!hidePlan && (
       <Sec title="Plan" meta={plan ? "linked" : "none"} open={!!plan}>
         {plan ? (
           <>
@@ -133,6 +138,7 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         )}
         {plan && m?.plan && m.plan !== plan.slug && <p className="hint">The file says plan: {m.plan}, which is a different plan.</p>}
       </Sec>
+      )}
 
       <Sec title="Dependencies" meta={`${agent.depends_on.length} on · ${agent.used_by.length} by`}>
         <dl className="lm-facts">
