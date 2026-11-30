@@ -1,6 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { Theme } from "./colors";
 import type { Matcher } from "./filters";
+import type { PanelOverride } from "./panelContent";
 import type { RelationEdge } from "./relations";
 import type { Focus, ProgressData } from "./types";
 import type { VisualisationManifest } from "./visualisation";
@@ -30,6 +31,8 @@ export interface VisualProps {
   onInfo: (topic?: "relations") => void; // opens "How this is calculated", optionally at one topic
   panelOpen?: boolean; // the side panel (a sheet on a phone) is open: a view that frames itself leaves room for it
   onReady?: () => void; // the picture has been drawn, textures and all: render <ViewReady onReady={onReady} /> last
+  /** Shows the view's own item in the side panel (and opens the panel); null puts the panel of the focus back. Cleared by the engine when the view changes. */
+  setPanelContent?: (content: PanelOverride | null) => void;
 }
 
 /** A visualisation as the app uses it: what it says about itself (visualization.yaml) plus the code that draws it. */

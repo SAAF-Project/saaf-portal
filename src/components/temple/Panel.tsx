@@ -8,6 +8,7 @@ import { STAGES, progressColor, stageCounts, stageOf } from "./stages";
 import { AgentSections } from "./livingmap/AgentSections";
 import { agentKey } from "./livingmap/join";
 import type { LivingForPanel } from "./livingmap/panel";
+import type { PanelOverride } from "./panelContent";
 import type { AlertDefinition, AnnexItem, Focus, PartRecord, PhaseKey, PlanKind, PlanRecord, ProgressData, RepoStatus, Rollup } from "./types";
 
 const PHASES: { key: PhaseKey; label: string }[] = [
@@ -238,6 +239,7 @@ interface PanelProps {
   activeAlerts?: string[]; // alert ids the picture is filtered on
   onToggleAlert?: (id: string) => void; // makes the alert counts clickable: filter on that alert
   living?: LivingForPanel; // the agent.yaml of the agent behind a plan, when the repo of the plan is an agent of the Living Map
+  override?: PanelOverride; // what a view shows itself (the Living Map view: an agent or a repo); it replaces the panel of the focus
 }
 
 /** A collapsible block. Only what matters at the current level is open; the rest is one click away. */
@@ -284,7 +286,15 @@ function Stat({ value, label, onInfo }: { value: string; label: ReactNode; onInf
 const PART_KICKER: Record<string, string> = { foundation: "Foundation", pillar: "Pillar", roof: "Roof" };
 const attention = (plans: PlanRecord[]) => plans.some((p) => p.alerts.some((a) => a.severity !== "info"));
 
-export function Panel({ data, focus, matches, filtersActive, onFocus, title, onInfo, onHide, relations, relationsOpen = false, activeAlerts, onToggleAlert, living }: PanelProps) {
+export function Panel({ data, focus, matches, filtersActive, onFocus, title, onInfo, onHide, relations, relationsOpen = false, activeAlerts, onToggleAlert, living, override }: PanelProps) {
+  if (override) {
+    return (
+      <aside className="panel" key={`item-${override.key}`} data-tour="panel">
+        <Head kicker={override.kicker} title={override.title} sub={override.sub} onHide={onHide} />
+        {override.body}
+      </aside>
+    );
+  }
   const plans = new Map(data.plans.map((p) => [p.slug, p]));
   const guidance = data.annex.guidance;
   const plansOf = (part: PartRecord) => part.plans.map((s) => plans.get(s)).filter((p): p is PlanRecord => !!p);

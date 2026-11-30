@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Panel } from "./Panel";
+import type { PanelOverride } from "./panelContent";
 import { ALERT_COLOR } from "./alerts";
 import type { Theme } from "./colors";
 import { GlyphIcon } from "./GlyphIcon";
@@ -128,6 +129,17 @@ export function ProgressApp({ data: raw, submitters, identity = null, assetBase 
   const [viewId, setViewId] = useState<string | null>(() => startingView(views.map((v) => v.id), window.location.hash, readStored(VIEW_KEY)));
   const viewRef = useRef(viewId);
   const view = findView(views, viewId);
+  // What a view shows in the side panel itself (the Living Map view: an agent or a repo). It belongs to the view that set it.
+  const [panelState, setPanelState] = useState<{ view: string | null; content: PanelOverride } | null>(null);
+  const panelOverride = panelState && panelState.view === viewId ? panelState.content : null;
+  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 800); // on a phone the side panel is a sheet over the picture, so it starts closed (the Details button opens it)
+  const givePanel = useCallback(
+    (content: PanelOverride | null) => {
+      setPanelState(content ? { view: viewId, content } : null);
+      if (content) setPanelOpen(true);
+    },
+    [viewId],
+  );
   // The Living Map data (the agent.yaml behind a plan) is fetched once something needs it: its own view, or a plan in the panel.
   const livingMap = useLivingMap(viewId === "living-map" || focus.level === "plan");
   const living = useMemo(() => livingForPanel(data, livingMap.payload), [data, livingMap.payload]);
@@ -137,8 +149,6 @@ export function ProgressApp({ data: raw, submitters, identity = null, assetBase 
     setInfoTopic(topic);
     setInfoOpen(true);
   };
-  // on a phone the side panel is a sheet over the picture, so it starts closed (the Details button opens it)
-  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 800);
   const [filtersOpen, setFiltersOpen] = useState<boolean>(() => isActive(parseFilters(splitHash(window.location.hash)[1])));
   const filtersRef = useRef(filters);
   const focusRef = useRef(focus);
@@ -239,6 +249,10 @@ export function ProgressApp({ data: raw, submitters, identity = null, assetBase 
         setInfoOpen(false); // Esc closes the information screen first, and does not also zoom out
         return;
       }
+      if (panelOverride) {
+        panelOverride.onClose(); // an item of the view is open in the panel: Esc closes that first
+        return;
+      }
       setTour(null);
       if (focus.level === "plan") {
         const plan = data.plans.find((p) => p.slug === focus.slug);
@@ -248,7 +262,7 @@ export function ProgressApp({ data: raw, submitters, identity = null, assetBase 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [data, focus, go, infoOpen]);
+  }, [data, focus, go, infoOpen, panelOverride]);
 
   // A tour step can move the view to a block first; the card then explains it. State changes happen in a timer, not in the effect body.
   const tourStepNow = tour?.steps[tour.step];
@@ -296,10 +310,14 @@ export function ProgressApp({ data: raw, submitters, identity = null, assetBase 
   const part = focus.level === "part" ? data.parts.find((p) => p.id === focus.partId) : undefined;
   const plan = focus.level === "plan" ? data.plans.find((p) => p.slug === focus.slug) : undefined;
   const planPart = plan ? data.parts.find((p) => p.id === plan.part) : undefined;
-  const open = (f: Focus) => {
-    setTour(null);
-    go(f);
-  };
+  // stable, so a view can depend on it (the Living Map view hands content to the panel that calls it)
+  const open = useCallback(
+    (f: Focus) => {
+      setTour(null);
+      go(f);
+    },
+    [go],
+  );
 
   // No view picked yet: the page says what it is and offers a tile per view.
   if (!view) {
@@ -322,7 +340,7 @@ export function ProgressApp({ data: raw, submitters, identity = null, assetBase 
     <div className="temple-app">
       <div className={style === "sketch" ? "app sketch" : "app"}>
         <Suspense fallback={<div className="view-loading">Loading the view...</div>}>
-          <view.component data={data} theme={theme} focus={focus} matches={matches} filtersActive={filtersActive} sketch={style === "sketch"} scenery={scenery} assetBase={assetBase} debug={debug} onFocus={open} relations={relations} onInfo={openInfo} panelOpen={panelOpen} onReady={() => setReadyView(view.id)} />
+          <view.component data={data} theme={theme} focus={focus} matches={matches} filtersActive={filtersActive} sketch={style === "sketch"} scenery={scenery} assetBase={assetBase} debug={debug} onFocus={open} relations={relations} onInfo={openInfo} panelOpen={panelOpen} onReady={() => setReadyView(view.id)} setPanelContent={givePanel} />
         </Suspense>
 
         <header className="pagehead">
@@ -386,7 +404,7 @@ export function ProgressApp({ data: raw, submitters, identity = null, assetBase 
               />
             )}
             {panelOpen && (
-              <Panel data={data} focus={focus} matches={matches} filtersActive={filtersActive} onFocus={open} title={view.title} onInfo={() => openInfo()} onHide={() => setPanelOpen(false)} relations={relations} relationsOpen={view.supports.relations} living={living} activeAlerts={filters.alerts} onToggleAlert={(id) => { changeFilters({ ...filters, alerts: toggle(filters.alerts, id) }, focus); setFiltersOpen(true); }} />
+              <Panel data={data} focus={focus} matches={matches} filtersActive={filtersActive} onFocus={open} title={view.title} onInfo={() => openInfo()} onHide={() => setPanelOpen(false)} relations={relations} relationsOpen={view.supports.relations} living={living} override={panelOverride ?? undefined} activeAlerts={filters.alerts} onToggleAlert={(id) => { changeFilters({ ...filters, alerts: toggle(filters.alerts, id) }, focus); setFiltersOpen(true); }} />
             )}
           </div>
         )}

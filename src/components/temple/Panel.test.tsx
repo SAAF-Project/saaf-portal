@@ -135,3 +135,27 @@ describe("agent.yaml in the panel of a plan", () => {
     expect(text(html)).toContain("agent.yaml · Copy Agent");
   });
 });
+
+describe("panel content a view hands over", () => {
+  const override = { key: "repo:x", kicker: "Repository without an agent.yaml", title: "Own item of a view", sub: "private repo", body: <p className="own-body">What the view shows.</p>, onClose: () => {} };
+  const renderOverride = (focus: Focus) =>
+    renderToStaticMarkup(<Panel data={data} focus={focus} matches={() => true} filtersActive={false} onFocus={() => {}} title="The SAAF Temple" onInfo={() => {}} onHide={() => {}} override={override} />);
+
+  it("replaces the panel of the focus, with the same header and Hide button", () => {
+    for (const focus of [{ level: "project" }, { level: "part", partId: "planning" }] as Focus[]) {
+      const html = renderOverride(focus);
+      expect(text(html)).toContain("Repository without an agent.yaml");
+      expect(text(html)).toContain("Own item of a view");
+      expect(text(html)).toContain("private repo");
+      expect(html).toContain('class="own-body"');
+      expect(html).toContain('class="hide"');
+      expect(html).toContain('data-tour="panel"');
+      expect(html).not.toContain("average progress over"); // not the project overview
+      expect(html).not.toContain('class="row"'); // not the list of plans
+    }
+  });
+
+  it("is not used when the view hands over nothing", () => {
+    expect(render({ level: "project" })).toContain("average progress over");
+  });
+});
