@@ -70,8 +70,18 @@ describe("visualisations", () => {
     expect(standards.calculation.join(" ")).toMatch(/every minute/);
   });
 
-  it("still has the three earlier views, in their order, before the new one", () => {
-    expect(REGISTRY.map((r) => r.id)).toEqual(["temple", "islands", "dependencies", "standards"]);
+  it("still has the earlier views, in their order, before the new one", () => {
+    expect(REGISTRY.map((r) => r.id)).toEqual(["temple", "islands", "dependencies", "standards", "living-map"]);
+  });
+
+  it("gives the Living Map view no display options and no filters, and a tour that stays on its own page", () => {
+    const map = findView(views, "living-map")!;
+    expect(displayOptionsOf(map)).toEqual([]);
+    expect(map.supports).toEqual({ filters: false, display: [], relations: false });
+    expect(map.shortName).toBe("Map");
+    expect(map.tour.map((s) => s.target)).toEqual(["view", "view", "panel", "tour"]);
+    expect(map.calculation.join(" ")).toMatch(/only sent to signed-in members/);
+    expect(map.calculation.join(" ")).toMatch(/rebuilt about every hour/);
   });
 
   it("finds a view by id and says nothing for a missing or unknown one, so the chooser shows instead", () => {

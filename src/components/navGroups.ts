@@ -62,6 +62,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/visualised#/?view=islands", label: "Islands", icon: "◒" },
       { href: "/visualised#/?view=dependencies", label: "Agent dependencies", icon: "⇄" },
       { href: "/visualised#/?view=standards", label: "Standards", icon: "▩" },
+      { href: "/visualised#/?view=living-map", label: "Living Map", icon: "◍" },
     ],
   },
   {
