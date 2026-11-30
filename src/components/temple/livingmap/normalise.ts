@@ -162,7 +162,7 @@ export function parseMapMeta(map: Raw): MapMeta {
   };
 }
 
-const sorted = (list: string[]) => [...list].sort().join(", ");
+const sorted = (list: string[]) => (list.length ? [...list].sort().join(", ") : "none");
 
 function differences(repo: string, map: MapAgent, m: Manifest): Difference[] {
   const out: Difference[] = [];

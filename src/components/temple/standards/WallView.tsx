@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { RepoStandards } from "../../../lib/repo-standards";
 import type { Focus } from "../types";
+import { useLegendHeight } from "../legend";
 import { ViewReady } from "../ViewReady";
 import type { VisualProps } from "../views";
 import { marksFromPlans, repoForPlan, repoKey } from "./marks";
@@ -19,25 +20,6 @@ import "./wall.css";
 
 const focusKey = (f: Focus): string =>
   f.level === "plan" ? `plan/${f.slug}` : f.level === "part" ? `part/${f.partId}` : f.level === "annex" ? `annex/${f.slug ?? ""}` : "project";
-
-/**
- * How much room the engine's legend takes at the bottom of the page, so the wall ends above it at every width (the
- * legend wraps onto more rows on a narrower screen). Null until measured; the stylesheet has a fallback.
- */
-function useLegendHeight(root: RefObject<HTMLDivElement | null>): number | null {
-  const [height, setHeight] = useState<number | null>(null);
-  useEffect(() => {
-    const host = root.current?.closest(".temple-app");
-    const legend = host?.querySelector('[data-tour="legend"]');
-    if (!host || !legend || typeof ResizeObserver === "undefined") return;
-    const measure = () => setHeight(Math.max(0, Math.round(host.getBoundingClientRect().bottom - legend.getBoundingClientRect().top)));
-    const observer = new ResizeObserver(measure);
-    observer.observe(legend);
-    observer.observe(host);
-    return () => observer.disconnect();
-  }, [root]);
-  return height;
-}
 
 export function StandardsWallView({ data, focus, onFocus, panelOpen = true, onReady }: VisualProps) {
   const { payload, loaded } = useStandards();
