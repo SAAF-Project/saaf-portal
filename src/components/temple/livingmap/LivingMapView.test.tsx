@@ -2,81 +2,124 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { RepoStandards } from "../../../lib/repo-standards";
 import { withAnnexPart } from "../derive";
 import type { Focus, ProgressData } from "../types";
+import type { Layers } from "./board";
+import { buildItems, coverage, layerCounts } from "./items";
 import { LivingMapBoard } from "./LivingMapView";
 import { mergeAgent, normaliseManifest, parseMapAgent } from "./normalise";
 import type { LivingMapAgent, LivingMapPayload } from "./types";
 
 const data = withAnnexPart(JSON.parse(readFileSync(resolve(process.cwd(), "data/progress.json"), "utf8")) as ProgressData);
 
-// Synthetic agents. One agent is made to stand on the repo of a plan of the bundled data, chosen at run time.
-const planned = data.plans.find((p) => p.repo)!;
+// Synthetic agents and repos. Two of them are put on the repos of plans of the bundled data, chosen at run time.
+const [planA, planB] = data.plans.filter((p) => p.repo);
 const own = (slug: string, over: Record<string, unknown> = {}) => mergeAgent(`SAAF-Project/${slug}`, undefined, normaliseManifest({ name: slug, island: "planning", maturity: "building", confirmed: true, ...over }), "read");
 const seed = mergeAgent("SAAF-Project/a-seed", parseMapAgent({ repo: "SAAF-Project/a-seed", name: "A Seed", island: "collection", maturity: "ready", source_kind: "seed", confirmed: false, warnings: ["no mandate block", "second check"] })!, null, "absent");
 const ghost = mergeAgent("SAAF-Project/a-ghost", parseMapAgent({ repo: "SAAF-Project/a-ghost", status: "unmapped", warnings: ["x"] })!, null, "absent");
-const linked = mergeAgent(`SAAF-Project/${planned.repo!.name}`, undefined, normaliseManifest({ name: "Linked Agent", island: "planning", maturity: "building" }), "read");
+const linked = mergeAgent(`SAAF-Project/${planA.repo!.name}`, undefined, normaliseManifest({ name: "Linked Agent", island: "planning", maturity: "building" }), "read");
+const board = (name: string, yaml: boolean | null = false): RepoStandards => ({ name, url: `https://github.com/SAAF-Project/${name}`, private: false, pushed_at: "2026-11-29T10:00:00Z", checks: { "agent-yaml": yaml } });
+const REPOS = [board("bare-one"), board("bare-two"), board(planB.repo!.name), board("not-an-agent-yet-template", true)];
 
 const payload = (agents: LivingMapAgent[], over: Partial<LivingMapPayload> = {}): LivingMapPayload => ({
   meta: { generated_at: "2026-11-29T22:19:42+00:00", islands: [], maturity_levels: [], summary: null },
-  agents,
-  source: "live",
-  manifests_read: agents.length,
-  manifests_unreadable: 0,
-  ...over,
+  agents, source: "live", manifests_read: agents.length, manifests_unreadable: 0, ...over,
 });
+const ON: Layers = { agents: true, repos: true, plans: true };
 
-const render = (p: LivingMapPayload | null, loaded = true, focus: Focus = { level: "project" }) =>
-  renderToStaticMarkup(<LivingMapBoard payload={p} loaded={loaded} data={data} focus={focus} onFocus={() => {}} />);
+const render = (p: LivingMapPayload | null, opts: { repos?: RepoStandards[] | null; loaded?: boolean; focus?: Focus; layers?: Layers } = {}) =>
+  renderToStaticMarkup(<LivingMapBoard payload={p} repos={opts.repos === undefined ? REPOS : opts.repos} loaded={opts.loaded ?? true} data={data} focus={opts.focus ?? { level: "project" }} onFocus={() => {}} initialLayers={opts.layers} />);
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const column = (html: string, name: string) => html.split("<section").find((c) => c.includes(`aria-label="${name.replace(/&/g, "&amp;")}"`)) ?? "";
+const partName = (id: string) => data.parts.find((p) => p.id === id)!.name;
 
 describe("Living Map board", () => {
   it("says it is loading before the first answer, with no filters yet", () => {
-    const html = render(null, false);
+    const html = render(null, { loaded: false, repos: null });
     expect(text(html)).toContain("Loading the Living Map…");
     expect(html).not.toContain("lm-filters");
   });
 
   it("says so when the data could not be loaded", () => {
-    expect(text(render(null, true))).toContain("The Living Map data could not be loaded.");
+    expect(text(render(null, { repos: null }))).toContain("The Living Map data could not be loaded.");
   });
 
-  it("shows a column per part, with the agents in it, and keeps an empty part visible", () => {
-    const html = render(payload([own("alpha"), own("zeta"), seed]));
-    const parts = data.parts.filter((p) => p.kind !== "annex");
-    for (const part of parts) expect(html).toContain(`aria-label="${part.name.replace(/&/g, "&amp;")}"`);
-    expect(text(html)).toContain("No agents here yet.");
-    expect(html.indexOf(">alpha<")).toBeLessThan(html.indexOf(">zeta<")); // by name inside a column
-    expect(text(html)).toContain("3 agents · 2 confirmed");
+  it("starts with the agents only, and counts every layer on its chip", () => {
+    const agents = [own("alpha"), seed];
+    const html = render(payload(agents));
+    const chips = [...html.matchAll(/<button class="lm-chip lm-layer" aria-pressed="(true|false)"[^>]*>(\w+) <span class="lm-n">(\d+)/g)].map((m) => [m[2], m[1], Number(m[3])]);
+    const counts = layerCounts(buildItems(agents, REPOS, data.plans, new Set(data.parts.map((p) => p.id))).items);
+    expect(chips).toEqual([["Agents", "true", 2], ["Repos", "false", counts.repos], ["Plans", "false", counts.plans]]);
+    expect(html).not.toContain('class="lm-row"');
+    expect(counts.repos).toBeGreaterThan(0);
+    expect(counts.plans).toBeGreaterThan(0);
   });
 
-  it("badges an unconfirmed seed, its failing checks, open slots and a difference", () => {
-    const html = render(payload([own("slots", { open_slots: 3 }), seed]));
+  it("says in an empty column what is switched off", () => {
+    const html = render(payload([own("alpha", { island: "planning" })]));
+    expect(text(column(html, partName("collection")))).toMatch(/No agent here yet\. Switched off: .*plan/);
+  });
+
+  it("shows repos and plans as one-line rows when their layers are on, in groups with a heading", () => {
+    const html = render(payload([own("alpha")]), { layers: ON });
+    expect(html.match(/data-kind="repo" aria-pressed/g)?.length).toBe(4); // bare-one, bare-two, the repo of a plan, and the one with an agent.yaml that is not used
+    expect(html.match(/data-kind="plan" aria-pressed/g)?.length).toBeGreaterThan(10);
+    expect(text(html)).toContain("Repos without an agent.yaml ·");
+    expect(text(html)).toContain("Plans without an agent ·");
+    expect(text(html)).toContain("no agent.yaml yet");
+    expect(text(html)).toContain("no repo yet");
+  });
+
+  it("tells a repo with an unusable agent.yaml from one without, and puts a repo in the part of the plan on it", () => {
+    const html = render(payload([own("alpha")]), { layers: ON });
+    expect(html).toContain("not-an-agent-yet-template, repository, agent.yaml not used");
+    const part = partName(data.plans.find((p) => p.slug === planB.slug)!.part);
+    expect(column(html, part)).toContain(`>${planB.repo!.name}<`);
+    expect(column(html, "Not placed in a part yet")).toContain(">bare-one<");
+  });
+
+  it("shows a plan on an agent's repo as part of the agent, not as a row of its own", () => {
+    const html = render(payload([linked]), { layers: ON });
+    expect(html).not.toContain(`${planA.title}, plan,`);
+  });
+
+  it("opens with coverage as the headline: repos with an agent.yaml, plans with code, agents confirmed", () => {
+    const agents = [own("alpha", { confirmed: true }), seed];
+    const c = coverage(agents, REPOS, data.plans);
+    const t = text(render(payload(agents)));
+    expect(t).toContain(`${c.repos!.withAgentYaml} of ${c.repos!.total} repos have an agent.yaml`);
+    expect(t).toContain(`${c.plans.withCode} of ${c.plans.total} plans have code`);
+    expect(t).toContain("1 of 2 agents confirmed");
+  });
+
+  it("leaves the repo figure out and says so while the list of repos is not there", () => {
+    const t = text(render(payload([own("alpha")]), { repos: null }));
+    expect(t).not.toContain("repos have an agent.yaml");
+    expect(t).toContain("The list of repos is not available right now.");
+  });
+
+  it("shows one tag on a card and counts the rest", () => {
+    const html = render(payload([seed]));
     expect(html).toContain(">seed<");
-    expect(html).toContain("2 checks");
-    expect(html).toContain("3 open");
-    const stale = mergeAgent("SAAF-Project/stale", parseMapAgent({ repo: "SAAF-Project/stale", maturity: "ready", source_kind: "repo" })!, normaliseManifest({ name: "Stale", maturity: "building" }), "read");
-    expect(render(payload([stale]))).toContain(">differs<");
+    expect(html).toContain(">+1<"); // the tags are "seed" and "2 checks": the card shows the first and counts the other
   });
 
-  it("counts an agent on a plan, marks it, and selects it when the engine is on that plan", () => {
-    const html = render(payload([linked, own("other")]), true, { level: "plan", slug: planned.slug });
-    expect(text(html)).toContain("1 on a plan");
-    expect(html).toContain(">plan<");
+  it("highlights the item of the plan the engine is on, and never docks a detail under the board", () => {
+    const html = render(payload([linked, own("other")]), { focus: { level: "plan", slug: planA.slug } });
     expect(html).toMatch(/<button class="lm-card" aria-pressed="true"[^>]*><span class="lm-name">Linked Agent/);
-    expect(html).not.toContain("lm-detail"); // the side panel shows an agent that has a plan
+    expect(html).not.toContain("lm-detail");
   });
 
-  it("puts a dependency ghost under Not yet mapped and leaves it out of the counts", () => {
+  it("puts a dependency the map only knows by name in the last column, as a solid muted card", () => {
     const html = render(payload([own("alpha"), ghost]));
-    expect(text(html)).toContain("Not yet mapped");
+    expect(column(html, "Not placed in a part yet")).toContain("named as a dependency only");
     expect(html).toContain("data-ghost");
-    expect(text(html)).toContain("1 agents");
   });
 
   it("explains a map that could not be read, an unavailable source and unreadable files", () => {
     expect(text(render(payload([own("alpha")], { source: "repos-only" })))).toContain("The public Living Map could not be read. Only agents with their own agent.yaml are shown.");
-    expect(text(render(payload([], { source: "unavailable" })))).toContain("No Living Map data is available right now.");
+    expect(text(render(payload([], { source: "unavailable" }), { repos: null }))).toContain("No Living Map data is available right now.");
     expect(text(render(payload([own("alpha")], { manifests_unreadable: 2 })))).toContain("2 agent.yaml could not be read; their public data is shown.");
   });
 

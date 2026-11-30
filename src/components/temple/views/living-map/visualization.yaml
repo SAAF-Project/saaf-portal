@@ -1,9 +1,9 @@
-# Living Map: every agent of the SAAF Living Map, with everything its own agent.yaml says. See views/README.md for the format.
+# Living Map: the complete overview of the SAAF Living Map. See views/README.md for the format.
 id: living-map
 name: Living Map
 short_name: Map
 title: The Living Map
-description: Every agent of the SAAF Living Map in the part of the project it belongs to, with what its own agent.yaml says, from maturity and dependencies to the mandate and whether the owners have reviewed it.
+description: The complete overview of the SAAF Living Map. Its agents with everything their own agent.yaml says, and next to them the repos that are not agents yet and the plans that have no repo, in the part of the project they belong to.
 preview: preview.jpg
 access: community
 supports:
@@ -11,23 +11,24 @@ supports:
   display: []
   relations: false
 calculation:
-  - This picture does not use the percentages above. It shows what each agent's own agent.yaml says, next to the public Living Map.
-  - The list of agents comes from the public Living Map (saaf-living-map), which is rebuilt about every hour. Each agent.yaml is also read live from its repo and wins where the two differ. A repo is read again only when it was pushed to, and the board refreshes when the page is opened.
-  - The column is the part of the project named in agent.yaml. The colour of a card is its maturity, in the colours of the stages Building, Ready, Tested and Improving. The two earlier stages never appear here, because they describe a plan that has no repo yet.
-  - Unconfirmed means the repo owner has not reviewed the agent.yaml, or the agent is only a seed drafted by the Living Map because its repo has no agent.yaml of its own. A checks badge counts the checks the Living Map's own build found; they come from the public map and show the date it was built.
-  - An agent is on a plan when a plan names the same repo, as its own repo or as an alternative. The match is on the repo name. Differs means that the plan, the public map and the agent.yaml do not all say the same, which is a reason to look, not a fault.
-  - The mandate is read from the agent's own agent.yaml and only sent to signed-in members. It is not part of the public Living Map. If the repo cannot be read, the public data is shown and the card says so.
+  - This picture does not use the percentages above. It shows what each agent's own agent.yaml says, next to the public Living Map, and what is not on the map yet.
+  - Agents, repos and plans are put together on the repo name, so a plan on an agent's repo is part of that agent's card and nothing is shown twice. Agents are shown at first. The Repos chip adds the repos of the organisation that have no agent.yaml, and the Plans chip adds the plans that have no repo. A repo or plan whose part is not known goes in the last column.
+  - The list of agents comes from the public Living Map (saaf-living-map), which is rebuilt about every hour. Each agent.yaml is also read live from its repo and wins where the two differ. A repo is read again only when it was pushed to.
+  - The column of an agent is the part of the project named in its agent.yaml. A repo or a plan follows the part of its plan. The colour of an agent card is its maturity, in the colours of the stages Building, Ready, Tested and Improving. The two earlier stages never appear on a card, because they describe a plan that has no repo yet.
+  - The headline counts the repos that have an agent.yaml in their root out of all repos on the standards board, the plans that name a repo or have their code in the main repo out of all plans that need a repo, and the agents the repo owners have confirmed out of all agents.
+  - Unconfirmed means the repo owner has not reviewed the agent.yaml, or the agent is only a seed. A card shows its most important tag, and the side panel has the rest. Checks come from the public map and show the date it was built.
+  - The side panel opens for every item you click. The mandate is read from the agent's own agent.yaml and is only sent to signed-in members. It is not part of the public Living Map.
 tour:
   - title: Every agent in its part.
-    text: Each column is a part of the project, and each card is one agent of the Living Map. The colour is the maturity the owners wrote in agent.yaml. An empty column is a gap worth knowing about.
+    text: Each column is a part of the project, and each card is one agent of the Living Map, coloured by the maturity its owners wrote in agent.yaml. An empty column is a gap worth knowing about.
     target: view
     focus: { level: project }
-  - title: Badges tell what to look at.
-    text: Seed means the owners have not added an agent.yaml yet. Unconfirmed means nobody has reviewed it. Checks counts what the Living Map's build found, and Differs means the plan, the public map and the file disagree.
+  - title: Switch on the rest.
+    text: The Repos and Plans chips add the repos that are not agents yet and the plans that have no repo. Together they are the complete overview. The headline says how much of the organisation is already on the map.
     target: view
-  - title: Click an agent.
-    text: When a plan names the agent's repo, the side panel opens that plan, with an agent.yaml section for the agent. An agent without a plan shows its agent.yaml under the board, with the mandate for signed-in members.
+  - title: Click anything.
+    text: An agent, a repo or a plan opens in the side panel, always in the same place. An agent shows its agent.yaml, with the mandate for signed-in members. A repo shows what is missing, and a plan has a way to its full panel.
     target: panel
   - title: Fresher than the public map.
-    text: The public Living Map is rebuilt about every hour. The agent.yaml of each repo is read live, so a change you merged shows here first, and the card says where the two still differ. You can replay this tour at any time.
+    text: The public Living Map is rebuilt about every hour. The agent.yaml of each repo is read live, so a change you merged shows here first, and the panel says where the two still differ. You can replay this tour at any time.
     target: tour

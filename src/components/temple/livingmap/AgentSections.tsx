@@ -9,7 +9,7 @@ import "./agent-sections.css";
 // agent without a plan) and in the panel of a plan whose repo is an agent. The mandate is shown here because the server only
 // sends it to signed-in members; it is never part of the public map.
 
-function Sec({ title, meta, open = false, children }: { title: string; meta?: string; open?: boolean; children: ReactNode }) {
+export function Sec({ title, meta, open = false, children }: { title: string; meta?: string; open?: boolean; children: ReactNode }) {
   return (
     <details className="sec" open={open}>
       <summary>
@@ -21,7 +21,7 @@ function Sec({ title, meta, open = false, children }: { title: string; meta?: st
   );
 }
 
-const Row = ({ label, children }: { label: string; children: ReactNode }) => (
+export const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="lm-row">
     <dt>{label}</dt>
     <dd>{children}</dd>
