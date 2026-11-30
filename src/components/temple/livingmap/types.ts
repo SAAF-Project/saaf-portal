@@ -120,8 +120,12 @@ export interface MapMeta {
 export interface LivingMapPayload {
   meta: MapMeta;
   agents: LivingMapAgent[];
-  /** "live" = map.json was read from GitHub; "bundled" = the copy in data/ was used. */
-  source: "live" | "bundled";
+  /**
+   * "live" = map.json was read from GitHub. "repos-only" = it could not be read; only agents with their own agent.yaml
+   * are shown. "unavailable" = nothing could be read (no token, or GitHub did not answer). There is no bundled copy of
+   * map.json: this repo is public and the map names repos that are private.
+   */
+  source: "live" | "repos-only" | "unavailable";
   /** How many agent.yaml files were read, and how many repos should have been read but could not be. */
   manifests_read: number;
   manifests_unreadable: number;
