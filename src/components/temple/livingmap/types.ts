@@ -90,7 +90,7 @@ export interface LivingMapAgent {
   depends_on: string[];
   used_by: string[];
   open_slots: number | null;
-  /** Live file wins; else the map's value; a seed is never confirmed. */
+  /** Live file wins; else the map's value (a seed defaults to unconfirmed in the map). The owners' own statement, not verified. */
   confirmed: boolean;
   /** What the file itself says (undefined = no such line, or no file read). */
   confirmed_declared: boolean | undefined;

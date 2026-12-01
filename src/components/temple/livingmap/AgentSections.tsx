@@ -88,10 +88,10 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         <p>{where}</p>
         <p>
           <strong>{agent.confirmed ? "Confirmed." : "Not confirmed."}</strong>{" "}
-          {agent.confirmed_declared === true && "The file says confirmed: true, meaning the repo owner has reviewed it."}
-          {agent.confirmed_declared === false && "The file says confirmed: false: the owner has not reviewed it yet."}
-          {agent.confirmed_declared === undefined && agent.manifest_status === "read" && "The file has no confirmed line; a repo's own file counts as confirmed."}
-          {agent.manifest_status !== "read" && (agent.confirmed ? "As the public map says." : "As the public map says; a seed is never confirmed.")}
+          {agent.confirmed_declared === true && "The file says confirmed: true: the owners mark the part and maturity as confirmed. That is their own statement; nothing here verifies it."}
+          {agent.confirmed_declared === false && "The file says confirmed: false: the owners have not confirmed the part and maturity yet."}
+          {agent.confirmed_declared === undefined && agent.manifest_status === "read" && "The file has no confirmed line; the Living Map counts a repo's own file as confirmed."}
+          {agent.manifest_status !== "read" && (agent.confirmed ? "As the public map says: marked confirmed, not independently verified." : "As the public map says: marked unconfirmed.")}
         </p>
         <h4>Checks of the Living Map{built ? ` (public map built ${built})` : ""}</h4>
         {agent.warnings.length === 0 ? <p className="hint">✓ All checks pass.</p> : <ul className="lm-list">{agent.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}

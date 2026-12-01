@@ -64,7 +64,7 @@ export function columnsFor(items: BoardItem[], parts: Pick<PartRecord, "id" | "n
 
 export type Flag = "unconfirmed" | "issues" | "slots" | "differs";
 export const FLAGS: { id: Flag; label: string; hint: string }[] = [
-  { id: "unconfirmed", label: "Unconfirmed", hint: "The repo owner has not reviewed this agent.yaml, or the agent is only a seed" },
+  { id: "unconfirmed", label: "Unconfirmed", hint: "The owners have not confirmed the part and maturity, or the agent is only a seed" },
   { id: "issues", label: "Checks failing", hint: "The Living Map's own checks found something" },
   { id: "slots", label: "Open slots", hint: "The owners are looking for contributors" },
   { id: "differs", label: "Differences", hint: "The plan, the public map and the agent.yaml do not all say the same" },

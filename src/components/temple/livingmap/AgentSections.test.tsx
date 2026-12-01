@@ -49,11 +49,11 @@ describe("AgentSections", () => {
     expect(text(render(own({ mandate: { ...MANDATE, sharing: undefined } })))).not.toContain("The owners wrote sharing");
   });
 
-  it("explains a seed: no file of its own, never confirmed, no mandate read", () => {
+  it("explains a seed: no file of its own, unconfirmed in the map, no mandate read", () => {
     const t = text(render(seed));
     expect(t).toContain("A seed drafted by the Living Map");
     expect(t).toContain("Not confirmed.");
-    expect(t).toContain("a seed is never confirmed");
+    expect(t).toContain("marked unconfirmed");
     expect(t).toContain("The mandate was not read.");
     expect(t).toContain("no valid mandate is declared");
     expect(t).toContain("no mandate block"); // the public map's own check
@@ -70,9 +70,9 @@ describe("AgentSections", () => {
   });
 
   it("says what the file says about confirmed", () => {
-    expect(text(render(own({ confirmed: true })))).toContain("confirmed: true, meaning the repo owner has reviewed it");
-    expect(text(render(own({ confirmed: false })))).toContain("confirmed: false: the owner has not reviewed it yet");
-    expect(text(render(own({ confirmed: undefined })))).toContain("has no confirmed line; a repo's own file counts as confirmed");
+    expect(text(render(own({ confirmed: true })))).toContain("confirmed: true: the owners mark the part and maturity as confirmed");
+    expect(text(render(own({ confirmed: false })))).toContain("confirmed: false: the owners have not confirmed the part and maturity yet");
+    expect(text(render(own({ confirmed: undefined })))).toContain("has no confirmed line; the Living Map counts a repo's own file as confirmed");
   });
 
   it("lists where the public map and the file differ, and where the plan and the file differ", () => {

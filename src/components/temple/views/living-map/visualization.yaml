@@ -16,7 +16,7 @@ calculation:
   - The list of agents comes from the public Living Map (saaf-living-map), which is rebuilt about every hour. Each agent.yaml is also read live from its repo and wins where the two differ. A repo is read again only when it was pushed to.
   - The column of an agent is the part of the project named in its agent.yaml. A repo or a plan follows the part of its plan. The colour of an agent card is its maturity, in the colours of the stages Building, Ready, Tested and Improving. The two earlier stages never appear on a card, because they describe a plan that has no repo yet.
   - The headline counts the repos that have an agent.yaml in their root out of all repos on the standards board, the plans that name a repo or have their code in the main repo out of all plans that need a repo, and the agents the repo owners have confirmed out of all agents.
-  - Unconfirmed means the repo owner has not reviewed the agent.yaml, or the agent is only a seed. A card shows its most important tag, and the side panel has the rest. Checks come from the public map and show the date it was built.
+  - Unconfirmed means the owners have not confirmed the part and maturity in the agent.yaml, or the agent is only a seed. Confirmed is the owners' own statement; nothing verifies it. A card shows its most important tag, and the side panel has the rest. Checks come from the public map and show the date it was built.
   - The side panel opens for every item you click. The mandate is read from the agent's own agent.yaml and is only sent to signed-in members. It is not part of the public Living Map.
 tour:
   - title: Every agent in its part.
