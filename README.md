@@ -134,7 +134,7 @@ npx tsx scripts/import-registrations.ts --prod
 - **Tracks:** static JSON in `public/data/tracks.json`
 - **Plan markdown:** Fetched on-demand via `/api/plan-content` (private repo, can't use raw URLs)
 - **Company logos:** Word-boundary matched against `saafproject.com/assets/logos/`
-- **Agent library:** Allowlist `AGENT_LIBRARY_REVIEWED` in `src/lib/github.ts` + auto-detection of unreviewed repos
+- **Agent library:** combines repository metadata with published public review metadata and optional server-only private assessments. See [Review-data publication](#review-data-publication).
 
 ### Caching strategy
 
@@ -277,9 +277,15 @@ See `CLAUDE.md` for AI-specific guidance — Prisma 7 quirks, build gotchas, and
 
 ---
 
+## Observability and review
+
+The application emits some diagnostics. Admin scripts can write local backup and diagnostic files. The database stores application records. Portal operators should verify production log access, retention and coverage for administrator actions in the deployed environment.
+
+Portal scoring and plan suggestions use deterministic rules. Leaderboard points describe participation. A reviewed-agent badge records a maintainer’s code-quality review. Validate agent output before relying on it in audit work. Sign-up decisions require a human administrator.
+
 ## License & data
 
-- Code: see repo settings
+- Code: see [LICENSE](LICENSE). All rights are reserved under those terms. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [draft contributor agreement](CLA.md) for contributions.
 - User data: stored only in Vercel Postgres. GDPR — users can request deletion via feedback button.
 - No real audit evidence is processed by the portal. Plans reference synthetic data only.
 
