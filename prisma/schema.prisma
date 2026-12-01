@@ -141,3 +141,81 @@ model ProposalScore {
   flags    Json?
   gradedAt DateTime @default(now())
 }
+
+model LiveEvent {
+  id               String            @id @default(cuid())
+  code             String            @unique
+  title            String
+  sponsor          String            @default("")
+  ownerUsername    String
+  operators        String[]          @default([])
+  status           String            @default("draft")
+  activeQuestionId String?
+  privateNotice    String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  questions        LiveQuestion[]
+  participants     LiveParticipant[]
+}
+
+model LiveQuestion {
+  id             String         @id @default(cuid())
+  eventId        String
+  event          LiveEvent      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  position       Int
+  text           String
+  type           String
+  options        Json
+  scaleMin       Int            @default(1)
+  scaleMax       Int            @default(5)
+  correctAnswer  String?
+  sourceCode     String?
+  maxSelections  Int?
+  unknownOption  Boolean        @default(false)
+  participantOnly Boolean       @default(false)
+  answerSource   String         @default("")
+  aiSource       String?
+  aiAnswer       String?
+  aiNonce        String?
+  aiCommitment   String?
+  aiCommittedAt  DateTime?
+  status         String         @default("draft")
+  openedAt       DateTime?
+  closedAt       DateTime?
+  revealedAt     DateTime?
+  responses      LiveResponse[]
+  @@unique([eventId, position])
+  @@unique([eventId, sourceCode])
+  @@index([eventId, status])
+}
+
+model LiveParticipant {
+  id        String         @id @default(cuid())
+  eventId   String
+  event     LiveEvent      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tokenHash String
+  profile   Json?
+  createdAt DateTime       @default(now())
+  responses LiveResponse[]
+  @@unique([eventId, tokenHash])
+}
+
+model LiveResponse {
+  id            String          @id @default(cuid())
+  questionId    String
+  question      LiveQuestion    @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  participantId String
+  participant   LiveParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  value         String
+  updatedAt     DateTime        @updatedAt
+  @@unique([questionId, participantId])
+  @@index([questionId, value])
+}
+
+// Shared by all server instances. Short-lived and periodically pruned.
+model LiveRateWindow {
+  key       String @id
+  count     Int
+  expiresAt DateTime
+  @@index([expiresAt])
+}

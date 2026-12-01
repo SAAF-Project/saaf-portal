@@ -1,0 +1,16 @@
+{
+  "generated_at": "2026-11-15T16:59:28.040Z",
+  "environment": "local HTTP rehearsal; hosting capacity NOT established",
+  "clients": 1000,
+  "concurrency": 50,
+  "completed": 1000,
+  "errors": 0,
+  "error_samples": [],
+  "elapsed_ms": 11584,
+  "journey_p50_ms": 441,
+  "journey_p95_ms": 516,
+  "expected_responses": 1251,
+  "actual_responses": 1251,
+  "duplicate_count": 0,
+  "passed": true
+}

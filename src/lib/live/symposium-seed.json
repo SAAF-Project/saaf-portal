@@ -1,0 +1,318 @@
+{
+  "title": "SAAF Symposium 8 december 2026",
+  "sponsor": "NOREA",
+  "questions": [
+    {
+      "text": "Hoe zeker ben je van je antwoord in deze synthetische proef?",
+      "type": "scale",
+      "options": [],
+      "scaleMin": 1,
+      "scaleMax": 5,
+      "correctAnswer": null,
+      "answerSource": ""
+    },
+    {
+      "text": "Synthetische peiling 2. Welke optie kies je voor deze proef?",
+      "type": "choice",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": null,
+      "answerSource": ""
+    },
+    {
+      "text": "Synthetische peiling 3. Welke optie kies je voor deze proef?",
+      "type": "choice",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": null,
+      "answerSource": ""
+    },
+    {
+      "text": "Synthetische peiling 4. Welke optie kies je voor deze proef?",
+      "type": "choice",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": null,
+      "answerSource": ""
+    },
+    {
+      "text": "Synthetische kennisvraag 5. Welke optie is in de proef juist ingesteld?",
+      "type": "quiz",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": "A",
+      "answerSource": "Vastgelegd in deze synthetische testset."
+    },
+    {
+      "text": "Synthetische kennisvraag 6. Welke optie is in de proef juist ingesteld?",
+      "type": "quiz",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": "B",
+      "answerSource": "Vastgelegd in deze synthetische testset."
+    },
+    {
+      "text": "Synthetische kennisvraag 7. Welke optie is in de proef juist ingesteld?",
+      "type": "quiz",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": "C",
+      "answerSource": "Vastgelegd in deze synthetische testset."
+    },
+    {
+      "text": "Synthetische kennisvraag 8. Welke optie is in de proef juist ingesteld?",
+      "type": "quiz",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": "A",
+      "answerSource": "Vastgelegd in deze synthetische testset."
+    },
+    {
+      "text": "Synthetische kennisvraag 9. Welke optie is in de proef juist ingesteld?",
+      "type": "quiz",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": "D",
+      "answerSource": "Vastgelegd in deze synthetische testset."
+    },
+    {
+      "text": "Synthetische peiling 10. Welke optie kies je voor deze proef?",
+      "type": "choice",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": null,
+      "answerSource": ""
+    },
+    {
+      "text": "Synthetische peiling 11. Welke optie kies je voor deze proef?",
+      "type": "choice",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        },
+        {
+          "value": "E",
+          "label": "Voorbeeldoptie 5"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": null,
+      "answerSource": ""
+    },
+    {
+      "text": "Synthetische peiling 12. Welke optie kies je voor deze proef?",
+      "type": "choice",
+      "options": [
+        {
+          "value": "A",
+          "label": "Voorbeeldoptie 1"
+        },
+        {
+          "value": "B",
+          "label": "Voorbeeldoptie 2"
+        },
+        {
+          "value": "C",
+          "label": "Voorbeeldoptie 3"
+        },
+        {
+          "value": "D",
+          "label": "Voorbeeldoptie 4"
+        },
+        {
+          "value": "E",
+          "label": "Voorbeeldoptie 5"
+        }
+      ],
+      "scaleMin": 0,
+      "scaleMax": 10,
+      "correctAnswer": null,
+      "answerSource": ""
+    },
+    {
+      "text": "Hoe zeker ben je van je antwoord in deze synthetische proef?",
+      "type": "scale",
+      "options": [],
+      "scaleMin": 1,
+      "scaleMax": 5,
+      "correctAnswer": null,
+      "answerSource": ""
+    }
+  ]
+}

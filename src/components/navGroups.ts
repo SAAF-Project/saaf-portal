@@ -36,6 +36,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/leaderboard", label: "Leaderboard", icon: "★" },
       { href: "/participants", label: "Participants", icon: "👥" },
+      { href: "/live", label: "SAAF Live · deelnemen", icon: "▦" },
+      { href: "/admin/live", label: "SAAF Live · organiseren", icon: "◈" },
       { href: "/tracks", label: "Tracks", icon: "▶" },
     ],
   },

@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "event_id": "cmwi2rafa00002y87bvktrs5y",
+  "event_code": "test-saaf-8dec",
+  "title": "SAAF Live — synthetische repetitie",
+  "sponsor": "NOREA",
+  "exported_at": "2026-11-15T17:04:58.871Z",
+  "questions": [
+    {
+      "schema_version": "1.0",
+      "event_id": "cmwi2rafa00002y87bvktrs5y",
+      "event_code": "test-saaf-8dec",
+      "question_id": "cmwi2rafs00012y87c7gmbp3p",
+      "question": "Hoe zeker bent u dat u kunt beoordelen of een AI-uitkomst bruikbaar is voor uw auditwerk? (1 = helemaal niet zeker; 5 = zeer zeker)",
+      "type": "scale",
+      "closed_at": "2026-11-15T17:04:43.307Z",
+      "response_count": 3251,
+      "counts": [
+        {
+          "value": "1",
+          "label": "1",
+          "count": 650
+        },
+        {
+          "value": "2",
+          "label": "2",
+          "count": 650
+        },
+        {
+          "value": "3",
+          "label": "3",
+          "count": 650
+        },
+        {
+          "value": "4",
+          "label": "4",
+          "count": 651
+        },
+        {
+          "value": "5",
+          "label": "5",
+          "count": 650
+        }
+      ],
+      "sponsor": "NOREA"
+    }
+  ]
+}
