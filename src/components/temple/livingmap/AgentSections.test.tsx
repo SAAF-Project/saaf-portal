@@ -40,7 +40,7 @@ describe("AgentSections", () => {
   it("shows the whole mandate, labelled as visible to signed-in members only, and says when the owners marked it private", () => {
     const t = text(render());
     for (const part of ["Do the example thing.", "read_input", "input_file", "publishing", "cite_only_given_context", "15 minutes", "change_own_config: Pull request only.", "call_llm (no rationale)"]) expect(t).toContain(part);
-    expect(t).toContain("Visible to signed-in SAAF members only; it is not part of the public map.");
+    expect(t).toContain("Visible to signed-in SAAF members only; it is not part of the public Living Map.");
     expect(t).toContain("The owners wrote sharing: standard_is_shared_mandate_is_private.");
     expect(t).toContain("passes every check");
   });
@@ -51,7 +51,7 @@ describe("AgentSections", () => {
 
   it("explains a seed: no file of its own, unconfirmed in the map, no mandate read", () => {
     const t = text(render(seed));
-    expect(t).toContain("A seed drafted by the Living Map");
+    expect(t).toContain("A seed drafted by the public Living Map");
     expect(t).toContain("Not confirmed.");
     expect(t).toContain("marked unconfirmed");
     expect(t).toContain("The mandate was not read.");
@@ -70,9 +70,9 @@ describe("AgentSections", () => {
   });
 
   it("says what the file says about confirmed", () => {
-    expect(text(render(own({ confirmed: true })))).toContain("confirmed: true: the owners mark the part and maturity as confirmed");
-    expect(text(render(own({ confirmed: false })))).toContain("confirmed: false: the owners have not confirmed the part and maturity yet");
-    expect(text(render(own({ confirmed: undefined })))).toContain("has no confirmed line; the Living Map counts a repo's own file as confirmed");
+    expect(text(render(own({ confirmed: true })))).toContain("Confirmed. The owners say they have confirmed this agent's part and maturity in its agent.yaml. That is their own statement; nothing here verifies it.");
+    expect(text(render(own({ confirmed: false })))).toContain("Not confirmed. The owners have not yet confirmed this agent's part and maturity in its agent.yaml.");
+    expect(text(render(own({ confirmed: undefined })))).toContain("has no confirmed line; the public Living Map counts a repo's own file as confirmed");
   });
 
   it("lists where the public map and the file differ, and where the plan and the file differ", () => {

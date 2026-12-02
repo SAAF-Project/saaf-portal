@@ -65,9 +65,9 @@ export function columnsFor(items: BoardItem[], parts: Pick<PartRecord, "id" | "n
 export type Flag = "unconfirmed" | "issues" | "slots" | "differs";
 export const FLAGS: { id: Flag; label: string; hint: string }[] = [
   { id: "unconfirmed", label: "Unconfirmed", hint: "The owners have not confirmed the part and maturity, or the agent is only a seed" },
-  { id: "issues", label: "Checks failing", hint: "The Living Map's own checks found something" },
-  { id: "slots", label: "Open slots", hint: "The owners are looking for contributors" },
-  { id: "differs", label: "Differences", hint: "The plan, the public map and the agent.yaml do not all say the same" },
+  { id: "issues", label: "Public checks failing", hint: "The public Living Map's own checks found something" },
+  { id: "slots", label: "Looking for people", hint: "The owners are looking for contributors" },
+  { id: "differs", label: "Sources differ", hint: "The plan, the public map and the agent.yaml do not all say the same" },
 ];
 
 export interface AgentFilter {
@@ -133,11 +133,12 @@ export interface Tag {
 /** What can be said about an agent on its card, most important first. The card shows the first; the panel has the rest. */
 export function agentTags(agent: LivingMapAgent, mismatched: boolean): Tag[] {
   const tags: Tag[] = [];
+  // The rare, actionable states come first; "unconfirmed" (most agents) comes last, so it does not hide them on the card.
   if (agent.status === "unmapped") tags.push({ text: "named as a dependency only", kind: "warn" });
-  else if (!agent.confirmed) tags.push({ text: agent.source_kind === "seed" ? "seed" : "unconfirmed", kind: "warn" });
   if (agent.differences.length > 0 || mismatched) tags.push({ text: "differs", kind: "diff" });
   if (agent.warnings.length > 0 && agent.status !== "unmapped") tags.push({ text: `${agent.warnings.length} ${agent.warnings.length === 1 ? "check" : "checks"}`, kind: "plain" });
   if ((agent.open_slots ?? 0) > 0) tags.push({ text: `${agent.open_slots} open`, kind: "plain" });
+  if (agent.status !== "unmapped" && !agent.confirmed) tags.push({ text: agent.source_kind === "seed" ? "seed" : "unconfirmed", kind: "warn" });
   return tags;
 }
 

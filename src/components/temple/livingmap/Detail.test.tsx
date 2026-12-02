@@ -37,9 +37,9 @@ describe("panel content", () => {
   it("explains a repo without an agent.yaml, with its standards and a way to the Standards board", () => {
     const item = find(items(), "repo:bare");
     const c = panelContentFor(item, ctx());
-    expect(c).toMatchObject({ kicker: "Repository without an agent.yaml", title: "bare", sub: "private repo" });
+    expect(c).toMatchObject({ kicker: "Repository · no agent.yaml", title: "bare", sub: "private repo" });
     const html = body(item);
-    expect(text(html)).toContain("This repository has no agent.yaml in its root, so it is not on the Living Map.");
+    expect(text(html)).toContain("This repository has no agent.yaml in its root, so it is not on the public Living Map. Adding an agent.yaml is the first step.");
     const met = tally(board("bare", false).checks).met;
     expect(text(html)).toContain(`${met} of the 9 standards are in place`);
     expect(html).toContain('href="/standards"');
@@ -51,8 +51,9 @@ describe("panel content", () => {
   it("explains why a repo with an agent.yaml is not shown as an agent while discovery is off", () => {
     const list = buildItems([agent, ghost], [board("template", true)], [], PARTS, false).items;
     const t = text(body(find(list, "repo:template")));
-    expect(t).toContain("not on the public Living Map's list (repos.txt)");
-    expect(t).toContain("switched off until the Living Map maintainers have agreed");
+    expect(panelContentFor(find(list, "repo:template"), ctx()).kicker).toBe("Repository · agent.yaml not on the public Living Map");
+    expect(t).toContain("the public Living Map does not list it (repos.txt)");
+    expect(t).toContain("switched off until the Living Map maintainers agree");
     expect(t).not.toContain("may still be the template");
   });
 

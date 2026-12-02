@@ -44,7 +44,7 @@
   .lm-card[data-ghost] { opacity: 0.75; }
   .lm-name { font-size: 13.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
   .lm-repo { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
-  .lm-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .lm-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 3px; }
   .lm-badges:empty { display: none; }
   .lm-badge { padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; font-size: 10.5px; line-height: 1.5; color: var(--muted); }
   .lm-badge[data-kind="warn"] { color: var(--text); border-color: color-mix(in srgb, #e0a35a 70%, transparent); background: color-mix(in srgb, #e0a35a 16%, transparent); }

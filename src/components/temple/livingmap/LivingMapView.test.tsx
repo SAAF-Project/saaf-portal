@@ -73,7 +73,7 @@ describe("Living Map board", () => {
 
   it("tells a repo with an unusable agent.yaml from one without, and puts a repo in the part of the plan on it", () => {
     const html = render(payload([own("alpha")]), { layers: ON });
-    expect(html).toContain("not-an-agent-yet-template, repository, agent.yaml not used");
+    expect(html).toContain("not-an-agent-yet-template, repository, agent.yaml not usable");
     const part = partName(data.plans.find((p) => p.slug === planB.slug)!.part);
     expect(column(html, part)).toContain(`>${planB.repo!.name}<`);
     expect(column(html, "Not placed in a part yet")).toContain(">bare-one<");
@@ -97,7 +97,8 @@ describe("Living Map board", () => {
     expect(off).toContain("not on the public map");
     expect(off).not.toContain("agent.yaml not used");
     const on = text(render(payload([own("alpha")], { discovery: true }), { layers: ON }));
-    expect(on).toContain("agent.yaml not used");
+    expect(on).toContain("agent.yaml not usable");
+    expect(off).toMatch(/\d+ of the repos with an agent\.yaml are not on the public Living Map yet/); // reconciles the headline with the agent count
   });
 
   it("opens with coverage as the headline: repos with an agent.yaml, plans with code, agents confirmed", () => {
@@ -115,10 +116,22 @@ describe("Living Map board", () => {
     expect(t).toContain("The list of repos is not available right now.");
   });
 
-  it("shows one tag on a card and counts the rest", () => {
-    const html = render(payload([seed]));
-    expect(html).toContain(">seed<");
-    expect(html).toContain(">+1<"); // the tags are "seed" and "2 checks": the card shows the first and counts the other
+  it("shows up to two tags on a card, the rare ones first, and counts the rest", () => {
+    const two = render(payload([seed]));
+    expect(two).toContain(">2 checks<");
+    expect(two).toContain(">seed<"); // the tags are "2 checks" and "seed": both fit, so there is no count
+    expect(two).not.toContain(">+1<");
+    const many = render(payload([own("many", { confirmed: false, open_slots: 2 })]));
+    const card = many.split('class="lm-card"')[1] ?? "";
+    expect(card).toContain(">2 open<");
+    expect(card).toContain(">unconfirmed<");
+  });
+
+  it("writes the maturity as a word on every card, and gives the card a full accessible name", () => {
+    const html = render(payload([own("alpha", { maturity: "ready", confirmed: false })]), { layers: ON });
+    expect(text(html)).toContain("Ready");
+    expect(html).toContain('aria-label="alpha, agent, Ready, unconfirmed"');
+    expect(html).toMatch(/class="lm-rname" title="[^"]+"/); // the clamped rows keep their full name for hover
   });
 
   it("highlights the item of the plan the engine is on, and never docks a detail under the board", () => {
@@ -140,7 +153,7 @@ describe("Living Map board", () => {
   });
 
   it("says when the public map was built", () => {
-    expect(text(render(payload([own("alpha")])))).toContain("The public map was built 29 Nov 2026, 22:19 UTC");
+    expect(text(render(payload([own("alpha")])))).toContain("The public Living Map was last rebuilt 29 Nov 2026, 22:19 UTC");
   });
 
   it("writes names from the files as text", () => {

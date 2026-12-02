@@ -30,6 +30,6 @@ tour:
   - title: Click anything.
     text: An agent, a repo or a plan opens in the side panel, always in the same place. An agent shows its agent.yaml, with the mandate for signed-in members. A repo shows what is missing, and a plan has a way to its full panel.
     target: panel
-  - title: Fresher than the public map.
+  - title: Fresher than the public Living Map.
     text: The public Living Map is rebuilt on a best-effort schedule, often hours apart. The agent.yaml of each repo is read live here, so a change you merged shows first, and the panel says where the two still differ. You can replay this tour at any time.
     target: tour

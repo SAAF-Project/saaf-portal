@@ -64,10 +64,10 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
 
   const where =
     agent.manifest_status === "read" ? "Read live from the agent's own agent.yaml."
-    : agent.manifest_status === "invalid" ? `The agent.yaml was not used: ${agent.manifest_note ?? "it is not a usable manifest"}. The public map's data is shown.`
-    : agent.manifest_status === "unreadable" ? `The agent.yaml could not be read (${agent.manifest_note ?? "GitHub did not answer"}). The public map's data is shown.`
-    : agent.source_kind === "seed" ? "A seed drafted by the Living Map. The owners have not added an agent.yaml of their own yet."
-    : "The agent's own agent.yaml was not read. The public map's data is shown.";
+    : agent.manifest_status === "invalid" ? `The agent.yaml was not used: ${agent.manifest_note ?? "it is not a usable manifest"}. The public Living Map's data is shown.`
+    : agent.manifest_status === "unreadable" ? `The agent.yaml could not be read (${agent.manifest_note ?? "GitHub did not answer"}). The public Living Map's data is shown.`
+    : agent.source_kind === "seed" ? "A seed drafted by the public Living Map. The owners have not added an agent.yaml of their own yet."
+    : "The agent's own agent.yaml was not read. The public Living Map's data is shown.";
 
   return (
     <>
@@ -88,12 +88,12 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         <p>{where}</p>
         <p>
           <strong>{agent.confirmed ? "Confirmed." : "Not confirmed."}</strong>{" "}
-          {agent.confirmed_declared === true && "The file says confirmed: true: the owners mark the part and maturity as confirmed. That is their own statement; nothing here verifies it."}
-          {agent.confirmed_declared === false && "The file says confirmed: false: the owners have not confirmed the part and maturity yet."}
-          {agent.confirmed_declared === undefined && agent.manifest_status === "read" && "The file has no confirmed line; the Living Map counts a repo's own file as confirmed."}
-          {agent.manifest_status !== "read" && (agent.confirmed ? "As the public map says: marked confirmed, not independently verified." : "As the public map says: marked unconfirmed.")}
+          {agent.confirmed_declared === true && "Confirmed. The owners say they have confirmed this agent's part and maturity in its agent.yaml. That is their own statement; nothing here verifies it."}
+          {agent.confirmed_declared === false && "Not confirmed. The owners have not yet confirmed this agent's part and maturity in its agent.yaml."}
+          {agent.confirmed_declared === undefined && agent.manifest_status === "read" && "The file has no confirmed line; the public Living Map counts a repo's own file as confirmed."}
+          {agent.manifest_status !== "read" && (agent.confirmed ? "As the public Living Map says: marked confirmed, not independently verified." : "As the public Living Map says: marked unconfirmed.")}
         </p>
-        <h4>Checks of the Living Map{built ? ` (public map built ${built})` : ""}</h4>
+        <h4>Checks of the public Living Map{built ? ` (built ${built})` : ""}</h4>
         {agent.warnings.length === 0 ? <p className="hint">✓ All checks pass.</p> : <ul className="lm-list">{agent.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
       </Sec>
 
@@ -101,7 +101,7 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         <Sec title="Differences" meta={String(agent.differences.length + mismatches.length)} open>
           {agent.differences.length > 0 && (
             <>
-              <p className="hint">The public map is rebuilt on a best-effort schedule, often hours apart, so it can lag behind the file. The file is what counts.</p>
+              <p className="hint">The public Living Map is rebuilt on a best-effort schedule, often hours apart, so it can lag behind the file. The file is what counts.</p>
               <ul className="lm-list">
                 {agent.differences.map((d) => (
                   <li key={d.field}><strong>{d.field}:</strong> the map says “{d.map}”, the file says “{d.live}”.</li>
@@ -151,7 +151,7 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         {mandate ? (
           <>
             <p className="hint">
-              From the agent&apos;s own agent.yaml. Visible to signed-in SAAF members only; it is not part of the public map.
+              From the agent&apos;s own agent.yaml. Visible to signed-in SAAF members only; it is not part of the public Living Map.
               {mandateMarkedPrivate(mandate.sharing) && ` The owners wrote sharing: ${mandate.sharing}.`}
             </p>
             <dl className="lm-facts">
@@ -174,9 +174,9 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
               </ul>
             )}
             <p className="hint">
-              {agent.has_mandate === true && "The Living Map's build says this mandate passes every check."}
-              {agent.has_mandate === false && "The Living Map's build found issues with this mandate; see the checks under Status."}
-              {agent.has_mandate === null && "The public map does not know this agent yet, so its checks are not available."}
+              {agent.has_mandate === true && "The public Living Map's build says this mandate passes every check."}
+              {agent.has_mandate === false && "The public Living Map's build found issues with this mandate; see the checks under Status."}
+              {agent.has_mandate === null && "The public Living Map does not know this agent yet, so its checks are not available."}
             </p>
           </>
         ) : agent.manifest_status === "read" ? (
@@ -184,8 +184,8 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         ) : (
           <p className="hint">
             The mandate was not read.{" "}
-            {agent.has_mandate === true && "The public map says a mandate is declared and passes every check."}
-            {agent.has_mandate === false && "The public map says no valid mandate is declared."}
+            {agent.has_mandate === true && "The public Living Map says a mandate is declared and passes every check."}
+            {agent.has_mandate === false && "The public Living Map says no valid mandate is declared."}
           </p>
         )}
       </Sec>

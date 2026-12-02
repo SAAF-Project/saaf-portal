@@ -31,7 +31,7 @@ import "./livingmap.css";
 
 const stageColor = (maturity: string | null) => STAGES.find((s) => s.key === maturity)?.color ?? UNKNOWN_COLOR;
 
-const REPO_TAG = { missing: "no agent.yaml yet", unusable: "agent.yaml not used", unlisted: "not on the public map", unknown: "not checked" } as const;
+const REPO_TAG = { missing: "no agent.yaml yet", unusable: "agent.yaml not usable", unlisted: "not on the public map", unknown: "could not be checked" } as const;
 const PLAN_TAG: Record<string, string> = { missing: "no repo yet", "not-needed": "no repo needed", "main-repo": "code in the main repo", dedicated: "repo not on the board", duplicate: "repos not on the board" };
 
 interface BoardProps {
@@ -73,6 +73,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
   const agents = useMemo(() => payload?.agents ?? [], [payload]);
   const partIds = useMemo(() => new Set(data.parts.filter((p) => p.kind !== "annex" && p.kind !== "quarry").map((p) => p.id)), [data.parts]);
   const { items } = useMemo(() => buildItems(agents, repos, data.plans, partIds, payload?.discovery !== false), [agents, repos, data.plans, partIds, payload?.discovery]);
+  const unlistedCount = useMemo(() => items.filter((i) => i.kind === "repo" && i.agentYaml === "unlisted").length, [items]);
   const byRepo = useMemo(() => new Map(agents.map((a) => [a.repo.toLowerCase(), a])), [agents]);
   const islandLabel = useMemo(() => islandLabeller(payload, data.parts), [payload, data.parts]);
   const columns = useMemo(() => columnsFor(items, data.parts, layers, filter), [items, data.parts, layers, filter]);
@@ -123,14 +124,17 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
   const agentCard = (item: AgentItem) => {
     const tags = agentTags(item.agent, item.mismatches.length > 0);
     const on = item.id === highlighted;
+    const stage = STAGES.find((s) => s.key === item.agent.maturity);
+    const shown = tags.slice(0, 2);
     return (
-      <button key={item.id} className="lm-card" aria-pressed={on} data-ghost={item.agent.status === "unmapped" ? "" : undefined} style={{ "--lm-stage": stageColor(item.agent.maturity) } as CSSProperties} title={tags.map((t) => t.text).join(" · ") || undefined} onClick={() => pick(item)}>
+      <button key={item.id} className="lm-card" aria-pressed={on} aria-label={[item.agent.name, "agent", stage?.label, ...tags.map((t) => t.text)].filter(Boolean).join(", ")} data-ghost={item.agent.status === "unmapped" ? "" : undefined} style={{ "--lm-stage": stageColor(item.agent.maturity) } as CSSProperties} title={tags.map((t) => t.text).join(" · ") || undefined} onClick={() => pick(item)}>
         <span className="lm-name">{item.agent.name}</span>
         <span className="lm-repo">{shortRepo(item.agent.repo)}</span>
-        {tags[0] && (
+        {(stage || shown.length > 0) && (
           <span className="lm-badges">
-            <span className="lm-badge" data-kind={tags[0].kind}>{tags[0].text}</span>
-            {tags.length > 1 && <span className="lm-more">+{tags.length - 1}</span>}
+            {stage && <span className="lm-stage" title={stage.hint}><i style={{ background: stage.color }} />{stage.label}</span>}
+            {shown.map((t) => <span key={t.text} className="lm-badge" data-kind={t.kind}>{t.text}</span>)}
+            {tags.length > 2 && <span className="lm-more">+{tags.length - 2}</span>}
           </span>
         )}
       </button>
@@ -141,7 +145,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
     <li key={item.id}>
       <button className="lm-row" data-kind="repo" aria-pressed={item.id === highlighted} aria-label={`${item.title}, repository, ${REPO_TAG[item.agentYaml]}`} onClick={() => pick(item)}>
         <span className="lm-kind">repo</span>
-        <span className="lm-rname">{item.title}</span>
+        <span className="lm-rname" title={item.title}>{item.title}</span>
         <span className="lm-meta"><span className="lm-tag" data-kind="repo">{REPO_TAG[item.agentYaml]}</span></span>
       </button>
     </li>
@@ -154,7 +158,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
       <li key={item.id}>
         <button className="lm-row" data-kind="plan" aria-pressed={item.id === highlighted} aria-label={`${item.title}, plan, ${stage.label}${tag ? `, ${tag}` : ""}`} onClick={() => pick(item)}>
           <span className="lm-glyph" aria-hidden="true"><GlyphIcon kind={item.plan.kind} /></span>
-          <span className="lm-rname">{item.title}</span>
+          <span className="lm-rname" title={item.title}>{item.title}</span>
           <span className="lm-meta">
             <span className="lm-stage" title={stage.hint}><i style={{ background: stage.color }} />{stage.label}</span>
             {tag && <span className="lm-tag" data-kind="plan">{tag}</span>}
@@ -177,7 +181,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
           </p>
           <p className="lm-notes">
             {!loaded && "Loading the agents…"}
-            {loaded && payload?.source === "live" && <>The public map was built {built ?? "at an unknown time"}; each agent.yaml is read live, so the file wins where they differ.</>}
+            {loaded && payload?.source === "live" && <>The public Living Map was last rebuilt {built ?? "at an unknown time"}. This view reads each agent.yaml live, so it can be newer, and the file wins where they differ.</>}
             {loaded && payload?.source === "repos-only" && "The public Living Map could not be read. Only agents with their own agent.yaml are shown."}
             {nothing && payload?.source !== "repos-only" && "No agent data is available right now. The server could not read it from GitHub."}
             {loaded && !payload && "The agent data could not be loaded."}
@@ -185,6 +189,14 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
             {payload && payload.manifests_unreadable > 0 && ` ${payload.manifests_unreadable} agent.yaml could not be read; their public data is shown.`}
             {" "}
             <a className="lm-publink" href={PUBLIC_LIVING_MAP_URL} target="_blank" rel="noreferrer">Open the public Living Map ↗</a>
+          </p>
+          {loaded && unlistedCount > 0 && (
+            <p className="lm-notes">
+              {unlistedCount} of the repos with an agent.yaml are not on the public Living Map yet, so they are not shown as agents here. Switch on Repos to see them.
+            </p>
+          )}
+          <p className="lm-notes">
+            agent.yaml is the file where an agent describes itself. Confirmed means its owners say they have checked its part and maturity; nothing here verifies that.
           </p>
         </header>
 
@@ -199,6 +211,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
             </div>
             <input className="lm-search" type="search" placeholder="Search" aria-label="Search agents, repos and plans" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
             <div role="group" aria-label="Filter the agents" className="lm-agentfilters">
+              <span className="lm-n">Filter agents:</span>
               {STAGES.filter((s) => ["building", "ready", "tested", "improving"].includes(s.key)).map((s) => (
                 <button key={s.key} className="lm-chip" aria-pressed={filter.maturity.includes(s.key)} title={`${s.hint} (agents only)`} onClick={() => setFilter({ ...filter, maturity: toggle(filter.maturity, s.key) })}>
                   <i style={{ background: s.color }} /> {s.label}

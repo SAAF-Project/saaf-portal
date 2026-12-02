@@ -108,9 +108,9 @@ describe("selectedItemId", () => {
 });
 
 describe("agentTags", () => {
-  it("lists what can be said, most important first, so a card can show one", () => {
-    expect(agentTags(seed("s"), true).map((t) => t.text)).toEqual(["seed", "differs", "2 checks"]);
-    expect(agentTags(own("o", { confirmed: false, open_slots: 3 }), false).map((t) => t.text)).toEqual(["unconfirmed", "3 open"]);
+  it("lists what can be said, the rare and actionable first and \"unconfirmed\" / \"seed\" last, so a card can show two", () => {
+    expect(agentTags(seed("s"), true).map((t) => t.text)).toEqual(["differs", "2 checks", "seed"]);
+    expect(agentTags(own("o", { confirmed: false, open_slots: 3 }), false).map((t) => t.text)).toEqual(["3 open", "unconfirmed"]);
     expect(agentTags(own("o", { confirmed: true }), false)).toEqual([]);
     expect(agentTags(ghost, false)).toEqual([{ text: "named as a dependency only", kind: "warn" }]);
   });

@@ -24,10 +24,17 @@ export interface DetailContext {
 }
 
 const REPO_SENTENCE = {
-  missing: "This repository has no agent.yaml in its root, so it is not on the Living Map. An agent.yaml puts it there.",
+  missing: "This repository has no agent.yaml in its root, so it is not on the public Living Map. Adding an agent.yaml is the first step.",
   unusable: "This repository has an agent.yaml, but it is not used as an agent here. The file may still be the template, or it could not be read.",
-  unlisted: "This repository has an agent.yaml, but it is not on the public Living Map's list (repos.txt), and showing agents the public map does not list is switched off until the Living Map maintainers have agreed. It is not shown as an agent here yet.",
+  unlisted: "This repository has an agent.yaml, but the public Living Map does not list it (repos.txt), so it is not shown as an agent here yet. Showing such repositories is switched off until the Living Map maintainers agree.",
   unknown: "The portal could not check whether this repository has an agent.yaml. That is never counted as missing.",
+} as const;
+
+const REPO_KICKER = {
+  missing: "Repository · no agent.yaml",
+  unusable: "Repository · agent.yaml not usable",
+  unlisted: "Repository · agent.yaml not on the public Living Map",
+  unknown: "Repository · could not be checked",
 } as const;
 
 function RepoBody({ item, ctx }: { item: RepoItem; ctx: DetailContext }) {
@@ -96,7 +103,7 @@ function PlanBody({ item, ctx }: { item: PlanItem; ctx: DetailContext }) {
 export function panelContentFor(item: BoardItem, ctx: DetailContext): PanelOverride {
   const base = { key: item.id, onClose: ctx.close };
   if (item.kind === "agent") return agentContent(item, ctx, base);
-  if (item.kind === "repo") return { ...base, kicker: "Repository without an agent.yaml", title: item.title, sub: item.repo.private ? "private repo" : "public repo", body: <RepoBody item={item} ctx={ctx} /> };
+  if (item.kind === "repo") return { ...base, kicker: REPO_KICKER[item.agentYaml], title: item.title, sub: item.repo.private ? "private repo" : "public repo", body: <RepoBody item={item} ctx={ctx} /> };
   return { ...base, kicker: `Plan · ${KIND_LABEL[item.plan.kind]}`, title: item.title, sub: `${item.plan.session} · ${item.plan.status}`, body: <PlanBody item={item} ctx={ctx} /> };
 }
 
