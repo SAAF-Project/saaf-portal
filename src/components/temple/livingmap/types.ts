@@ -127,4 +127,9 @@ export interface LivingMapPayload {
   /** How many agent.yaml files were read, and how many repos should have been read but could not be. */
   manifests_read: number;
   manifests_unreadable: number;
+  /**
+   * Whether the server shows an agent.yaml of a repo the public map does not list (LIVING_MAP_DISCOVERY=on). Off: such a
+   * repo is not shown as an agent. Absent = an older server; treated as on.
+   */
+  discovery?: boolean;
 }

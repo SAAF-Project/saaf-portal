@@ -47,6 +47,12 @@ describe("buildItems", () => {
     expect(repos.map((i) => [i.title, i.kind === "repo" && i.agentYaml])).toEqual([["template", "unusable"], ["unchecked", "unknown"], ["bare", "missing"]]);
   });
 
+  it("with discovery off, a repo that has an agent.yaml but is not on the public map is \"unlisted\", not \"unusable\"", () => {
+    const r = buildItems([agent("alpha")], [board("alpha", true), board("template", true), board("bare", false)], [], PARTS, false);
+    const repos = r.items.filter((i) => i.kind === "repo");
+    expect(repos.map((i) => [i.title, i.kind === "repo" && i.agentYaml])).toEqual([["template", "unlisted"], ["bare", "missing"]]);
+  });
+
   it("places an item in a part only when that part is a column", () => {
     const r = buildItems(
       [agent("a", { island: "planning" }), agent("b", { island: "somewhere" }), ghost],

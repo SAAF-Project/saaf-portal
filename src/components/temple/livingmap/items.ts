@@ -13,7 +13,7 @@ import type { LivingMapAgent } from "./types";
 export type ItemPlan = Pick<PlanRecord, "slug" | "title" | "stage" | "stage_key" | "part" | "track_source" | "repo" | "repo_alternatives" | "kind" | "repo_status" | "problem_summary" | "session" | "status">;
 
 /** What the standards board says about agent.yaml in the repo's root. */
-export type YamlState = "missing" | "unusable" | "unknown";
+export type YamlState = "missing" | "unusable" | "unlisted" | "unknown";
 
 export interface AgentItem {
   kind: "agent";
@@ -51,7 +51,8 @@ export interface BoardItems {
  * `partIds` are the columns of the board; an item whose part is not one of them (no part, or the plans' "not yet placed"
  * part) has `part: null` and goes in the last column. A dependency the map only knows by name has no part either.
  */
-export function buildItems(agents: LivingMapAgent[], repos: RepoStandards[] | null, plans: ItemPlan[], partIds: ReadonlySet<string>): BoardItems {
+/** `discovery` = the server shows an agent.yaml of a repo the public map does not list; off, such a repo is "unlisted", not "unusable". */
+export function buildItems(agents: LivingMapAgent[], repos: RepoStandards[] | null, plans: ItemPlan[], partIds: ReadonlySet<string>, discovery = true): BoardItems {
   const join = joinPlansAndAgents(plans, agents);
   const marks = marksFromPlans(plans);
   const bySlug = new Map(plans.map((p) => [p.slug, p]));
@@ -74,7 +75,7 @@ export function buildItems(agents: LivingMapAgent[], repos: RepoStandards[] | nu
     const plan = mark ? bySlug.get(mark.slug) : undefined;
     const link: PlanLink | undefined = mark && plan ? { slug: plan.slug, title: mark.title, stage_key: plan.stage_key, primary: mark.primary } : undefined;
     const check = repo.checks["agent-yaml"];
-    items.push({ kind: "repo", id: `repo:${key}`, title: repo.name, part: placed(plan?.part), repo, plan: link, agentYaml: check === false ? "missing" : check === true ? "unusable" : "unknown" });
+    items.push({ kind: "repo", id: `repo:${key}`, title: repo.name, part: placed(plan?.part), repo, plan: link, agentYaml: check === false ? "missing" : check === true ? (discovery ? "unusable" : "unlisted") : "unknown" });
   }
 
   for (const plan of plans) {

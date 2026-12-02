@@ -26,6 +26,7 @@ export interface DetailContext {
 const REPO_SENTENCE = {
   missing: "This repository has no agent.yaml in its root, so it is not on the Living Map. An agent.yaml puts it there.",
   unusable: "This repository has an agent.yaml, but it is not used as an agent here. The file may still be the template, or it could not be read.",
+  unlisted: "This repository has an agent.yaml, but it is not on the public Living Map's list (repos.txt), and showing agents the public map does not list is switched off until the Living Map maintainers have agreed. It is not shown as an agent here yet.",
   unknown: "The portal could not check whether this repository has an agent.yaml. That is never counted as missing.",
 } as const;
 

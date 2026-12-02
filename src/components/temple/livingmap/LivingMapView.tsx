@@ -31,7 +31,7 @@ import "./livingmap.css";
 
 const stageColor = (maturity: string | null) => STAGES.find((s) => s.key === maturity)?.color ?? UNKNOWN_COLOR;
 
-const REPO_TAG = { missing: "no agent.yaml yet", unusable: "agent.yaml not used", unknown: "not checked" } as const;
+const REPO_TAG = { missing: "no agent.yaml yet", unusable: "agent.yaml not used", unlisted: "not on the public map", unknown: "not checked" } as const;
 const PLAN_TAG: Record<string, string> = { missing: "no repo yet", "not-needed": "no repo needed", "main-repo": "code in the main repo", dedicated: "repo not on the board", duplicate: "repos not on the board" };
 
 interface BoardProps {
@@ -72,7 +72,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
 
   const agents = useMemo(() => payload?.agents ?? [], [payload]);
   const partIds = useMemo(() => new Set(data.parts.filter((p) => p.kind !== "annex" && p.kind !== "quarry").map((p) => p.id)), [data.parts]);
-  const { items } = useMemo(() => buildItems(agents, repos, data.plans, partIds), [agents, repos, data.plans, partIds]);
+  const { items } = useMemo(() => buildItems(agents, repos, data.plans, partIds, payload?.discovery !== false), [agents, repos, data.plans, partIds, payload?.discovery]);
   const byRepo = useMemo(() => new Map(agents.map((a) => [a.repo.toLowerCase(), a])), [agents]);
   const islandLabel = useMemo(() => islandLabeller(payload, data.parts), [payload, data.parts]);
   const columns = useMemo(() => columnsFor(items, data.parts, layers, filter), [items, data.parts, layers, filter]);

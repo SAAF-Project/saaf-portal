@@ -107,6 +107,7 @@ describe("loadLivingMap", () => {
   it("with discovery off, reads and shows only repos the public map lists", async () => {
     const gh = fakeGitHub(FILES);
     const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS), discovery: false });
+    expect(out.discovery).toBe(false); // the view uses this to say why such a repo is not shown as an agent
     expect(gh.yamlCalls()).toEqual(["alpha"]); // delta and the template are on the board with an agent.yaml but not on the map
     expect(out.agents.map((a) => a.repo)).toEqual(["elsewhere/outsider", "SAAF-Project/alpha", "SAAF-Project/beta", "SAAF-Project/ghost"]);
     expect(out.agents.find((a) => a.repo.endsWith("/alpha"))).toMatchObject({ manifest_status: "read", description: "Alpha does one thing." }); // the live file still wins for a listed repo

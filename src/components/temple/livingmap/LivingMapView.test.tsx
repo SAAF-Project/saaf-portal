@@ -92,6 +92,14 @@ describe("Living Map board", () => {
     }
   });
 
+  it("with discovery off, labels a repo that has an agent.yaml but is not on the public map as such", () => {
+    const off = text(render(payload([own("alpha")], { discovery: false }), { layers: ON }));
+    expect(off).toContain("not on the public map");
+    expect(off).not.toContain("agent.yaml not used");
+    const on = text(render(payload([own("alpha")], { discovery: true }), { layers: ON }));
+    expect(on).toContain("agent.yaml not used");
+  });
+
   it("opens with coverage as the headline: repos with an agent.yaml, plans with code, agents confirmed", () => {
     const agents = [own("alpha", { confirmed: true }), seed];
     const c = coverage(agents, REPOS, data.plans);

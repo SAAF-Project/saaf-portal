@@ -48,6 +48,14 @@ describe("panel content", () => {
     expect(text(html)).toContain("No plan is linked to this repo.");
   });
 
+  it("explains why a repo with an agent.yaml is not shown as an agent while discovery is off", () => {
+    const list = buildItems([agent, ghost], [board("template", true)], [], PARTS, false).items;
+    const t = text(body(find(list, "repo:template")));
+    expect(t).toContain("not on the public Living Map's list (repos.txt)");
+    expect(t).toContain("switched off until the Living Map maintainers have agreed");
+    expect(t).not.toContain("may still be the template");
+  });
+
   it("does not call a repo that could not be checked missing, and explains an unusable file", () => {
     expect(text(body(find(items(), "repo:unchecked")))).toContain("never counted as missing");
     expect(text(body(find(items(), "repo:template")))).toContain("has an agent.yaml, but it is not used as an agent here");

@@ -128,7 +128,7 @@ export async function loadLivingMap(options: LoadOptions = {}): Promise<LivingMa
   const token = options.token ?? process.env.GITHUB_PAT;
   const now = options.now ?? Date.now;
   const discovery = options.discovery ?? process.env.LIVING_MAP_DISCOVERY === "on";
-  const none: LivingMapPayload = { meta: EMPTY_META, agents: [], source: "unavailable", manifests_read: 0, manifests_unreadable: 0 };
+  const none: LivingMapPayload = { meta: EMPTY_META, agents: [], source: "unavailable", manifests_read: 0, manifests_unreadable: 0, discovery };
   if (!token) return none;
 
   const [map, board] = await Promise.all([fetchMap(token, fetchImpl), (options.board ?? defaultBoard)().catch(() => null)]);
@@ -179,6 +179,7 @@ export async function loadLivingMap(options: LoadOptions = {}): Promise<LivingMa
     source: map ? "live" : agents.length ? "repos-only" : "unavailable",
     manifests_read: statuses.filter((s) => s === "read").length,
     manifests_unreadable: statuses.filter((s) => s === "unreadable").length,
+    discovery,
   };
 }
 
