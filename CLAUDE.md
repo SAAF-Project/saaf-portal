@@ -108,6 +108,8 @@ GITHUB_SECRET         # OAuth App Client Secret
 GITHUB_PAT            # Fine-grained PAT, All repos in SAAF-Project org, scopes: Contents:Read, PRs:Read, Issues:Read, Members:Read
 ```
 
+Optional: `LIVING_MAP_DISCOVERY` (default off; only the exact value `on` enables it). Leave it off until the Living Map maintainers have agreed that an `agent.yaml` in a repo outside the public map's `repos.txt` may be shown to members (saaf-living-map#41).
+
 For `--prod` scripts, set `PROD_DATABASE_URL` in `.env.production.local` (gitignored).
 
 `prisma.config.ts` loads `.env.production.local` first then `.env.local` — and prefers `PROD_DATABASE_URL` over `DATABASE_URL`. So `npx prisma db push` runs against prod by default if `PROD_DATABASE_URL` is set.
