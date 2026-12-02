@@ -31,10 +31,10 @@
   .lm-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); border-color: var(--accent); font-weight: 600; }
   .lm-clear { color: var(--muted); }
 
-  .lm-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 4px; }
+  .lm-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
   .lm-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; }
   .lm-col { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-  .lm-col h2 { margin: 0 0 2px; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .lm-col h2 { position: sticky; top: 0; z-index: 1; background: var(--bg); margin: 0 0 2px; padding: 4px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
   .lm-count { font-variant-numeric: tabular-nums; font-weight: 400; }
   .lm-empty { margin: 0; padding: 8px 2px; color: var(--muted); font-size: 12.5px; }
 
@@ -52,14 +52,14 @@
   .lm-more { color: var(--muted); font-size: 10.5px; line-height: 1.5; }
 
   /* group headings inside a column, and the one-line rows for repos and plans */
-  .lm-group { margin: 10px 0 2px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+  .lm-group { margin: 10px 0 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
   .lm-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
   /* two lines: the title (which may wrap) and under it the stage and the tag, so the title is readable in a narrow column */
   .lm-row { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "lead name" ". meta"; column-gap: 7px; row-gap: 1px; align-items: start; width: 100%; padding: 5px 8px 6px; background: none; color: inherit; border: 1px solid transparent; border-radius: 8px; text-align: left; font: inherit; font-size: 12.5px; line-height: 1.3; cursor: pointer; }
   .lm-row:hover { background: var(--hover); }
   .lm-row[aria-pressed="true"] { background: var(--hover); border-color: var(--text); }
-  .lm-kind { grid-area: lead; color: #8b9cf0; font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
-  .lm-glyph { grid-area: lead; display: inline-flex; width: 16px; margin-top: 1px; color: var(--muted); }
+  .lm-kind { grid-area: lead; color: color-mix(in srgb, #8b9cf0 62%, var(--text)); font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .lm-glyph { display: inline-flex; width: 14px; color: var(--muted); }
   .lm-rname { grid-area: name; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
   .lm-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; margin-top: 2px; }
   .lm-stage { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
@@ -67,8 +67,34 @@
   .lm-tag { flex: none; padding: 0 6px; border-radius: 999px; font-size: 10.5px; line-height: 1.55; color: var(--text); background: color-mix(in srgb, var(--muted) 18%, transparent); }
   .lm-tag[data-kind="repo"] { background: color-mix(in srgb, #8b9cf0 22%, transparent); }
 
+  /* jump strip: every part is one tap away, with how much is in it */
+  .lm-jump { flex: none; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+  .lm-jumpto { display: inline-flex; align-items: baseline; gap: 5px; padding: 1px 9px; background: none; color: inherit; border: 1px solid var(--border); border-radius: 999px; font: inherit; font-size: 11.5px; cursor: pointer; }
+  .lm-jumpto:hover { background: var(--hover); }
+  .lm-jumpto[data-empty] { color: var(--muted); }
+  .lm-jumpname { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* the last column, "Not placed in a part yet", is a full-width band so it does not become one very long column */
+  .lm-col[data-col="not-placed"] { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 12px; align-items: start; }
+  .lm-col[data-col="not-placed"] > h2, .lm-col[data-col="not-placed"] > .lm-why, .lm-col[data-col="not-placed"] > .lm-group, .lm-col[data-col="not-placed"] > .lm-rows, .lm-col[data-col="not-placed"] > .lm-empty { grid-column: 1 / -1; }
+  .lm-col[data-col="not-placed"] .lm-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 12px; }
+  .lm-why { margin: 0; color: var(--muted); font-size: 12.5px; }
+
+  /* nothing could be read: one message, not eight empty columns */
+  .lm-fail { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; background: var(--glass); border: 1px solid var(--border); border-radius: 10px; font-size: 13.5px; }
+  .lm-fail p { margin: 0; }
+
+  /* while the first answer is on its way: grey blocks where the columns will be */
+  .lm-skel { border-radius: 10px; background: color-mix(in srgb, var(--muted) 16%, transparent); animation: lm-pulse 1.4s ease-in-out infinite; }
+  .lm-skel-h { height: 14px; width: 60%; border-radius: 6px; margin-bottom: 4px; }
+  .lm-skel-card { height: 58px; }
+
+  /* the phone-only buttons are hidden on wide screens */
+  .lm-about, .lm-filtertoggle { display: none; }
+
   @media (prefers-reduced-motion: reduce) {
     .lm-card { transition: none; }
+    .lm-skel { animation: none; }
   }
 
   /* wide screens: the side panel sits to the right of the board */
@@ -83,8 +109,27 @@
     .lm-body { top: calc(var(--head) + 52px); left: 12px; right: 12px; gap: 8px; }
     &.panel-open .lm-body { bottom: calc(42vh + 64px); }
     .lm-head { padding-right: 0; }
-    .lm-notes { font-size: 12px; }
-    .lm-cols { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+    /* the headline in three short lines, no stray dots */
+    .lm-line { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 17px; }
+    .lm-sep { display: none; }
+    /* notes and filters fold away until asked for; their buttons appear */
+    .lm-about, .lm-filtertoggle { display: inline-flex; }
+    .lm-about { margin-top: 6px; }
+    .lm-notes { display: none; font-size: 12px; }
+    &[data-about] .lm-notes { display: block; }
+    .lm-search, .lm-agentfilters, .lm-clear { display: none; }
+    &[data-filters] .lm-search, &[data-filters] .lm-agentfilters { display: flex; }
+    &[data-filters] .lm-clear { display: inline-flex; }
+    .lm-search { max-width: none; flex: 1 1 100%; }
+    /* a sheet is open: give the board all the room there is */
+    &.panel-open .lm-head, &.panel-open .lm-filters, &.panel-open .lm-jump { display: none; }
+    /* one part per row, reached from the strip, which scrolls sideways */
+    .lm-jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+    .lm-jumpto { flex: none; min-height: 36px; align-items: center; }
+    .lm-cols { grid-template-columns: 1fr; gap: 12px; }
+    .lm-chip, .lm-search { min-height: 36px; }
     .lm-scroll { padding-bottom: 44px; /* the last row scrolls clear of the Details button */ }
   }
 }
+
+@keyframes lm-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }

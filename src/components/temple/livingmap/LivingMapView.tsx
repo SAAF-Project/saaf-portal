@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import type { RepoStandards } from "../../../lib/repo-standards";
 import { UNKNOWN_COLOR } from "../colors";
 import { GlyphIcon } from "../GlyphIcon";
+import { KIND_LABEL } from "../glyphs";
 import { useLegendHeight } from "../legend";
 import type { PanelOverride } from "../panelContent";
 import { STAGES } from "../stages";
@@ -9,7 +10,7 @@ import { useStandards } from "../standards/useStandards";
 import type { Focus, ProgressData } from "../types";
 import { ViewReady } from "../ViewReady";
 import type { VisualProps } from "../views";
-import { agentTags, columnsFor, DEFAULT_LAYERS, FLAGS, isFiltering, NO_FILTER, pickItem, selectedItemId, shownItem, toggle, type AgentFilter, type Column, type Layers, type Picked } from "./board";
+import { agentTags, columnsFor, DEFAULT_LAYERS, FLAGS, isFiltering, NO_FILTER, NOT_PLACED, pickItem, selectedItemId, shownItem, toggle, type AgentFilter, type Column, type Layers, type Picked } from "./board";
 import { panelContentFor } from "./Detail";
 import { shortRepo, whenUtc } from "./format";
 import { buildItems, coverage, layerCounts, type AgentItem, type BoardItem, type PlanItem, type RepoItem } from "./items";
@@ -46,6 +47,8 @@ interface BoardProps {
   onReady?: () => void;
   setPanelContent?: (content: PanelOverride | null) => void;
   initialLayers?: Layers;
+  /** Ask the server again after a failure; without it the error block has no button. */
+  onRetry?: () => void;
 }
 
 function emptyText(col: Column, layers: Layers, filtering: boolean): string {
@@ -63,12 +66,15 @@ function emptyText(col: Column, layers: Layers, filtering: boolean): string {
 /** The public Living Map (what its build read and checked). This view is a different thing: each agent.yaml read live. */
 export const PUBLIC_LIVING_MAP_URL = "https://saaf-project.github.io/saaf-living-map/";
 
-export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, panelOpen = true, onReady, setPanelContent, initialLayers = DEFAULT_LAYERS }: BoardProps) {
+export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, panelOpen = true, onReady, setPanelContent, initialLayers = DEFAULT_LAYERS, onRetry }: BoardProps) {
   const root = useRef<HTMLDivElement>(null);
   const legend = useLegendHeight(root);
   const [filter, setFilter] = useState<AgentFilter>(NO_FILTER);
   const [layers, setLayers] = useState<Layers>(initialLayers);
   const [picked, setPicked] = useState<Picked>(null);
+  // Phones only (the buttons are hidden on wide screens): the notes and the filters fold away to leave room for the board.
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const agents = useMemo(() => payload?.agents ?? [], [payload]);
   const partIds = useMemo(() => new Set(data.parts.filter((p) => p.kind !== "annex" && p.kind !== "quarry").map((p) => p.id)), [data.parts]);
@@ -118,8 +124,14 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
 
   const style = legend === null ? undefined : ({ "--lm-legend": `${legend}px` } as CSSProperties);
   const built = whenUtc(payload?.meta.generated_at ?? null);
-  const nothing = loaded && agents.length === 0 && !repos;
   const visibleCount = columns.reduce((n, c) => n + c.agents.length + c.repos.length + c.plans.length, 0);
+  // Nothing could be read at all: say so once, with a way to try again, instead of eight columns that all say "none".
+  const failed = loaded && (!payload || payload.source === "unavailable");
+  const showBoard = loaded && !(failed && !(repos?.length));
+  const jump = (id: string) => {
+    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    root.current?.querySelector<HTMLElement>(`[data-col="${id}"]`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start", inline: "nearest" });
+  };
 
   const agentCard = (item: AgentItem) => {
     const tags = agentTags(item.agent, item.mismatches.length > 0);
@@ -157,10 +169,11 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
     return (
       <li key={item.id}>
         <button className="lm-row" data-kind="plan" aria-pressed={item.id === highlighted} aria-label={`${item.title}, plan, ${stage.label}${tag ? `, ${tag}` : ""}`} onClick={() => pick(item)}>
-          <span className="lm-glyph" aria-hidden="true"><GlyphIcon kind={item.plan.kind} /></span>
+          <span className="lm-kind">plan</span>
           <span className="lm-rname" title={item.title}>{item.title}</span>
           <span className="lm-meta">
             <span className="lm-stage" title={stage.hint}><i style={{ background: stage.color }} />{stage.label}</span>
+            <span className="lm-glyph" aria-hidden="true" title={KIND_LABEL[item.plan.kind]}><GlyphIcon kind={item.plan.kind} /></span>
             {tag && <span className="lm-tag" data-kind="plan">{tag}</span>}
           </span>
         </button>
@@ -169,7 +182,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
   };
 
   return (
-    <div ref={root} className={panelOpen ? "lm-view panel-open" : "lm-view"} style={style}>
+    <div ref={root} className={panelOpen ? "lm-view panel-open" : "lm-view"} style={style} data-about={aboutOpen ? "" : undefined} data-filters={filtersOpen ? "" : undefined} aria-busy={!loaded}>
       <div className="lm-body">
         <header className="lm-head">
           <p className="lm-line">
@@ -179,12 +192,11 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
             <span className="lm-sep"> · </span>
             <span className="lm-part"><b>{cov.agents.confirmed}</b> of {cov.agents.total} agents confirmed</span>
           </p>
+          <button className="lm-chip lm-about" aria-expanded={aboutOpen} onClick={() => setAboutOpen(!aboutOpen)}>About this view {aboutOpen ? "▴" : "▾"}</button>
           <p className="lm-notes">
             {!loaded && "Loading the agents…"}
             {loaded && payload?.source === "live" && <>The public Living Map was last rebuilt {built ?? "at an unknown time"}. This view reads each agent.yaml live, so it can be newer, and the file wins where they differ.</>}
             {loaded && payload?.source === "repos-only" && "The public Living Map could not be read. Only agents with their own agent.yaml are shown."}
-            {nothing && payload?.source !== "repos-only" && "No agent data is available right now. The server could not read it from GitHub."}
-            {loaded && !payload && "The agent data could not be loaded."}
             {loaded && payload && !repos && " The list of repos is not available right now."}
             {payload && payload.manifests_unreadable > 0 && ` ${payload.manifests_unreadable} agent.yaml could not be read; their public data is shown.`}
             {" "}
@@ -209,6 +221,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
                 </button>
               ))}
             </div>
+            <button className="lm-chip lm-filtertoggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>Filters{filtering ? " · on" : ""} {filtersOpen ? "▴" : "▾"}</button>
             <input className="lm-search" type="search" placeholder="Search" aria-label="Search agents, repos and plans" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />
             <div role="group" aria-label="Filter the agents" className="lm-agentfilters">
               <span className="lm-n">Filter agents:</span>
@@ -228,32 +241,67 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
         )}
         <p className="lm-sr" role="status" aria-live="polite">{loaded ? `${visibleCount} items shown` : ""}</p>
 
-        <div className="lm-scroll">
-          <div className="lm-cols">
-            {columns.map((col) => {
-              const n = col.agents.length + col.repos.length + col.plans.length;
-              return (
-                <section key={col.id} className="lm-col" aria-label={col.title}>
-                  <h2>{col.title} <span className="lm-count">{filtering ? `${n} of ${col.total}` : n}</span></h2>
-                  {col.agents.map(agentCard)}
-                  {col.repos.length > 0 && (
-                    <>
-                      <h3 className="lm-group">Repos without an agent.yaml · {col.repos.length}</h3>
-                      <ul className="lm-rows">{col.repos.map(repoRow)}</ul>
-                    </>
-                  )}
-                  {col.plans.length > 0 && (
-                    <>
-                      <h3 className="lm-group">Plans without an agent · {col.plans.length}</h3>
-                      <ul className="lm-rows">{col.plans.map(planRow)}</ul>
-                    </>
-                  )}
-                  {n === 0 && <p className="lm-empty">{emptyText(col, layers, filtering)}</p>}
-                </section>
-              );
-            })}
+        {failed && (
+          <div className="lm-fail" role="alert">
+            <p>{!payload ? "The agent data could not be loaded." : "No agent data is available right now. The server could not read it from GitHub."}</p>
+            {onRetry && <button className="lm-chip" onClick={onRetry}>Try again</button>}
           </div>
-        </div>
+        )}
+
+        {!loaded && (
+          <div className="lm-scroll" aria-hidden="true">
+            <div className="lm-cols">
+              {[0, 1, 2, 3].map((c) => (
+                <div key={c} className="lm-col">
+                  <div className="lm-skel lm-skel-h" />
+                  {[0, 1, 2].map((k) => <div key={k} className="lm-skel lm-skel-card" />)}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {showBoard && (
+          <>
+            <nav className="lm-jump" aria-label="Jump to a part of the project">
+              {columns.map((col) => {
+                const n = col.agents.length + col.repos.length + col.plans.length;
+                return (
+                  <button key={col.id} className="lm-jumpto" data-empty={n === 0 ? "" : undefined} title={col.title} onClick={() => jump(col.id)}>
+                    <span className="lm-jumpname">{col.title}</span> <span className="lm-n">{filtering ? `${n}/${col.total}` : n}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="lm-scroll">
+              <div className="lm-cols">
+                {columns.map((col) => {
+                  const n = col.agents.length + col.repos.length + col.plans.length;
+                  return (
+                    <section key={col.id} className="lm-col" data-col={col.id} aria-label={col.title}>
+                      <h2>{col.title} <span className="lm-count">{filtering ? `${n} of ${col.total}` : n}</span></h2>
+                      {col.id === NOT_PLACED && n > 0 && <p className="lm-why">These have no part named in an agent.yaml or a plan yet.</p>}
+                      {col.agents.map(agentCard)}
+                      {col.repos.length > 0 && (
+                        <>
+                          <h3 className="lm-group">Repos not shown as agents here · {col.repos.length}</h3>
+                          <ul className="lm-rows">{col.repos.map(repoRow)}</ul>
+                        </>
+                      )}
+                      {col.plans.length > 0 && (
+                        <>
+                          <h3 className="lm-group">Plans without an agent · {col.plans.length}</h3>
+                          <ul className="lm-rows">{col.plans.map(planRow)}</ul>
+                        </>
+                      )}
+                      {n === 0 && <p className="lm-empty">{emptyText(col, layers, filtering)}</p>}
+                    </section>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
       </div>
       {/* ready once the first answers (or their failure) are on screen, so a tour never starts on an empty board */}
       {loaded && <ViewReady onReady={onReady} />}
@@ -262,7 +310,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
 }
 
 export function LivingMapView({ data, focus, onFocus, panelOpen = true, onReady, setPanelContent }: VisualProps) {
-  const { payload, loaded } = useLivingMap();
+  const { payload, loaded, reload } = useLivingMap();
   const standards = useStandards();
-  return <LivingMapBoard payload={payload} repos={standards.payload?.repos ?? null} loaded={loaded && standards.loaded} data={data} focus={focus} onFocus={onFocus} panelOpen={panelOpen} onReady={onReady} setPanelContent={setPanelContent} />;
+  return <LivingMapBoard payload={payload} repos={standards.payload?.repos ?? null} loaded={loaded && standards.loaded} data={data} focus={focus} onFocus={onFocus} panelOpen={panelOpen} onReady={onReady} setPanelContent={setPanelContent} onRetry={reload} />;
 }

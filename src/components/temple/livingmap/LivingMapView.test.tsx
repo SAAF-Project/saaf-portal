@@ -28,8 +28,8 @@ const payload = (agents: LivingMapAgent[], over: Partial<LivingMapPayload> = {})
 });
 const ON: Layers = { agents: true, repos: true, plans: true };
 
-const render = (p: LivingMapPayload | null, opts: { repos?: RepoStandards[] | null; loaded?: boolean; focus?: Focus; layers?: Layers } = {}) =>
-  renderToStaticMarkup(<LivingMapBoard payload={p} repos={opts.repos === undefined ? REPOS : opts.repos} loaded={opts.loaded ?? true} data={data} focus={opts.focus ?? { level: "project" }} onFocus={() => {}} initialLayers={opts.layers} />);
+const render = (p: LivingMapPayload | null, opts: { repos?: RepoStandards[] | null; loaded?: boolean; focus?: Focus; layers?: Layers; onRetry?: () => void } = {}) =>
+  renderToStaticMarkup(<LivingMapBoard payload={p} repos={opts.repos === undefined ? REPOS : opts.repos} loaded={opts.loaded ?? true} data={data} focus={opts.focus ?? { level: "project" }} onFocus={() => {}} initialLayers={opts.layers} onRetry={opts.onRetry} />);
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const column = (html: string, name: string) => html.split("<section").find((c) => c.includes(`aria-label="${name.replace(/&/g, "&amp;")}"`)) ?? "";
 const partName = (id: string) => data.parts.find((p) => p.id === id)!.name;
@@ -65,7 +65,7 @@ describe("Living Map board", () => {
     const html = render(payload([own("alpha")]), { layers: ON });
     expect(html.match(/data-kind="repo" aria-pressed/g)?.length).toBe(4); // bare-one, bare-two, the repo of a plan, and the one with an agent.yaml that is not used
     expect(html.match(/data-kind="plan" aria-pressed/g)?.length).toBeGreaterThan(10);
-    expect(text(html)).toContain("Repos without an agent.yaml ·");
+    expect(text(html)).toContain("Repos not shown as agents here ·"); // neutral: some of them do have an agent.yaml, the public map just does not list them
     expect(text(html)).toContain("Plans without an agent ·");
     expect(text(html)).toContain("no agent.yaml yet");
     expect(text(html)).toContain("no repo yet");
@@ -132,6 +132,48 @@ describe("Living Map board", () => {
     expect(text(html)).toContain("Ready");
     expect(html).toContain('aria-label="alpha, agent, Ready, unconfirmed"');
     expect(html).toMatch(/class="lm-rname" title="[^"]+"/); // the clamped rows keep their full name for hover
+  });
+
+  it("labels a plan row \"plan\" in words, so it cannot be mistaken for an agent", () => {
+    const html = render(payload([own("alpha")]), { layers: ON });
+    expect(html).toContain('<span class="lm-kind">plan</span>');
+  });
+
+  it("has a strip that jumps to each part, with how much is in it, and every part can be jumped to", () => {
+    const html = render(payload([own("alpha", { island: "planning" })]), { layers: ON });
+    const strip = html.split('<nav class="lm-jump"')[1]?.split("</nav>")[0] ?? "";
+    const columnsShown = html.match(/data-col="/g)?.length ?? 0;
+    expect(columnsShown).toBeGreaterThan(3);
+    expect(strip.match(/class="lm-jumpto"/g)?.length).toBe(columnsShown);
+    expect(strip).toContain('title="Not placed in a part yet"');
+  });
+
+  it("explains the full-width band of items that have no part", () => {
+    const html = render(payload([own("alpha")]), { layers: ON });
+    expect(html).toContain('data-col="not-placed"');
+    expect(text(html)).toContain("These have no part named in an agent.yaml or a plan yet.");
+  });
+
+  it("shows grey placeholders while the first answer is on its way, and no jump strip yet", () => {
+    const html = render(null, { loaded: false, repos: null });
+    expect(html).toContain("lm-skel");
+    expect(html).toContain('aria-busy="true"');
+    expect(html).not.toContain("lm-jump");
+  });
+
+  it("says once that nothing could be read, with a button to try again, instead of eight empty columns", () => {
+    const html = render(null, { repos: null, onRetry: () => {} });
+    expect(html).toContain('role="alert"');
+    expect(text(html)).toContain("The agent data could not be loaded.");
+    expect(text(html)).toContain("Try again");
+    expect(html).not.toContain("data-col=");
+    expect(render(null, { repos: null })).not.toContain("Try again"); // no way to ask again, no button
+  });
+
+  it("keeps the board when only the agent data failed but the list of repos is there", () => {
+    const html = render(null, { layers: ON });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("data-col=");
   });
 
   it("highlights the item of the plan the engine is on, and never docks a detail under the board", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchJson } from "../../../lib/fetch-json";
 import type { LivingMapPayload } from "./types";
 
@@ -26,8 +26,14 @@ export function resetLivingMapFetch(): void {
 }
 
 /** `loaded` turns true after the first answer or failure; `payload` stays null when the server said no or did not answer. */
-export function useLivingMap(enabled = true): { payload: LivingMapPayload | null; loaded: boolean } {
+export function useLivingMap(enabled = true): { payload: LivingMapPayload | null; loaded: boolean; reload: () => void } {
   const [state, setState] = useState<{ payload: LivingMapPayload | null; loaded: boolean }>({ payload: null, loaded: false });
+  const [attempt, setAttempt] = useState(0);
+  /** Ask again (after a failure; a failed answer is never kept, so this reaches the server). */
+  const reload = useCallback(() => {
+    setState((s) => ({ ...s, loaded: false }));
+    setAttempt((n) => n + 1);
+  }, []);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
@@ -37,6 +43,6 @@ export function useLivingMap(enabled = true): { payload: LivingMapPayload | null
     return () => {
       alive = false;
     };
-  }, [enabled]);
-  return state;
+  }, [enabled, attempt]);
+  return { ...state, reload };
 }

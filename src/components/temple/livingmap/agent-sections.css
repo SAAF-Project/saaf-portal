@@ -1,7 +1,7 @@
 /* The agent.yaml sections (AgentSections.tsx). Nested under .temple-app like temple.css, so nothing leaks into the host page. */
 .temple-app {
   .lm-facts { margin: 6px 0; display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 5px 14px; font-size: 13px; line-height: 1.4; }
-  .lm-row { display: contents; }
+  .lm-fact { display: contents; }
   .lm-facts dt { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .lm-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .lm-list { margin: 6px 0; padding-left: 18px; font-size: 13px; line-height: 1.4; }

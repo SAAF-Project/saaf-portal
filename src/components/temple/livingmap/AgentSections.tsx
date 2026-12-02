@@ -22,7 +22,7 @@ export function Sec({ title, meta, open = false, children }: { title: string; me
 }
 
 export const Row = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="lm-row">
+  <div className="lm-fact">
     <dt>{label}</dt>
     <dd>{children}</dd>
   </div>
