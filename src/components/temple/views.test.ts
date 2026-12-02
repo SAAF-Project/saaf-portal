@@ -83,6 +83,7 @@ describe("visualisations", () => {
     expect(map.tour.map((s) => s.target)).toEqual(["view", "view", "panel", "tour"]);
     expect(map.calculation.join(" ")).toMatch(/only sent to signed-in members/);
     expect(map.calculation.join(" ")).toMatch(/best-effort schedule/);
+    expect(map.calculation.join(" ")).toContain("https://saaf-project.github.io/saaf-living-map/"); // says there are two things and where the public one is
   });
 
   it("finds a view by id and says nothing for a missing or unknown one, so the chooser shows instead", () => {

@@ -17,6 +17,7 @@
   .lm-part { white-space: nowrap; }
   .lm-sep { color: var(--muted); }
   .lm-notes { margin: 6px 0 0; color: var(--muted); font-size: 13px; min-height: 1.3em; }
+  .lm-publink { color: var(--accent); white-space: nowrap; }
 
   .lm-filters { flex: none; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
   .lm-layers, .lm-agentfilters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

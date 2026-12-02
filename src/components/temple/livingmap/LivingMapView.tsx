@@ -60,6 +60,9 @@ function emptyText(col: Column, layers: Layers, filtering: boolean): string {
 }
 
 /** The board itself: no data fetching, so it can be drawn from any payload. */
+/** The public Living Map (what its build read and checked). This view is a different thing: each agent.yaml read live. */
+export const PUBLIC_LIVING_MAP_URL = "https://saaf-project.github.io/saaf-living-map/";
+
 export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, panelOpen = true, onReady, setPanelContent, initialLayers = DEFAULT_LAYERS }: BoardProps) {
   const root = useRef<HTMLDivElement>(null);
   const legend = useLegendHeight(root);
@@ -173,13 +176,15 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
             <span className="lm-part"><b>{cov.agents.confirmed}</b> of {cov.agents.total} agents confirmed</span>
           </p>
           <p className="lm-notes">
-            {!loaded && "Loading the Living Map…"}
+            {!loaded && "Loading the agents…"}
             {loaded && payload?.source === "live" && <>The public map was built {built ?? "at an unknown time"}; each agent.yaml is read live, so the file wins where they differ.</>}
             {loaded && payload?.source === "repos-only" && "The public Living Map could not be read. Only agents with their own agent.yaml are shown."}
-            {nothing && payload?.source !== "repos-only" && "No Living Map data is available right now. The server could not read it from GitHub."}
-            {loaded && !payload && "The Living Map data could not be loaded."}
+            {nothing && payload?.source !== "repos-only" && "No agent data is available right now. The server could not read it from GitHub."}
+            {loaded && !payload && "The agent data could not be loaded."}
             {loaded && payload && !repos && " The list of repos is not available right now."}
             {payload && payload.manifests_unreadable > 0 && ` ${payload.manifests_unreadable} agent.yaml could not be read; their public data is shown.`}
+            {" "}
+            <a className="lm-publink" href={PUBLIC_LIVING_MAP_URL} target="_blank" rel="noreferrer">Open the public Living Map ↗</a>
           </p>
         </header>
 
@@ -187,7 +192,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
           <div className="lm-filters">
             <div className="lm-layers" role="group" aria-label="What to show">
               {(["agents", "repos", "plans"] as const).map((layer) => (
-                <button key={layer} className="lm-chip lm-layer" aria-pressed={layers[layer]} title={layer === "agents" ? "Agents of the Living Map" : layer === "repos" ? "Repos of the organisation that are not agents yet" : "Plans that have no repo yet"} onClick={() => setLayers({ ...layers, [layer]: !layers[layer] })}>
+                <button key={layer} className="lm-chip lm-layer" aria-pressed={layers[layer]} title={layer === "agents" ? "Agents (repos with an agent.yaml of their own)" : layer === "repos" ? "Repos of the organisation that are not agents yet" : "Plans that have no repo yet"} onClick={() => setLayers({ ...layers, [layer]: !layers[layer] })}>
                   {layer === "agents" ? "Agents" : layer === "repos" ? "Repos" : "Plans"} <span className="lm-n">{counts[layer]}</span>
                 </button>
               ))}

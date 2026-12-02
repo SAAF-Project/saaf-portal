@@ -37,12 +37,12 @@ const partName = (id: string) => data.parts.find((p) => p.id === id)!.name;
 describe("Living Map board", () => {
   it("says it is loading before the first answer, with no filters yet", () => {
     const html = render(null, { loaded: false, repos: null });
-    expect(text(html)).toContain("Loading the Living Map…");
+    expect(text(html)).toContain("Loading the agents…");
     expect(html).not.toContain("lm-filters");
   });
 
   it("says so when the data could not be loaded", () => {
-    expect(text(render(null, { repos: null }))).toContain("The Living Map data could not be loaded.");
+    expect(text(render(null, { repos: null }))).toContain("The agent data could not be loaded.");
   });
 
   it("starts with the agents only, and counts every layer on its chip", () => {
@@ -84,6 +84,14 @@ describe("Living Map board", () => {
     expect(html).not.toContain(`${planA.title}, plan,`);
   });
 
+  it("links to the public Living Map, always, and opens it in a new tab", () => {
+    for (const html of [render(payload([own("alpha")])), render(null, { repos: null })]) {
+      expect(html).toContain('href="https://saaf-project.github.io/saaf-living-map/"');
+      expect(html).toMatch(/href="https:\/\/saaf-project\.github\.io\/saaf-living-map\/"[^>]*target="_blank"[^>]*rel="noreferrer"/);
+      expect(text(html)).toContain("Open the public Living Map ↗");
+    }
+  });
+
   it("opens with coverage as the headline: repos with an agent.yaml, plans with code, agents confirmed", () => {
     const agents = [own("alpha", { confirmed: true }), seed];
     const c = coverage(agents, REPOS, data.plans);
@@ -119,7 +127,7 @@ describe("Living Map board", () => {
 
   it("explains a map that could not be read, an unavailable source and unreadable files", () => {
     expect(text(render(payload([own("alpha")], { source: "repos-only" })))).toContain("The public Living Map could not be read. Only agents with their own agent.yaml are shown.");
-    expect(text(render(payload([], { source: "unavailable" }), { repos: null }))).toContain("No Living Map data is available right now.");
+    expect(text(render(payload([], { source: "unavailable" }), { repos: null }))).toContain("No agent data is available right now.");
     expect(text(render(payload([own("alpha")], { manifests_unreadable: 2 })))).toContain("2 agent.yaml could not be read; their public data is shown.");
   });
 
