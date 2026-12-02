@@ -1,8 +1,8 @@
 // Shapes of the Living Map data in SAAF Visualised. Two sources are joined per agent:
 //  - map.json of SAAF-Project/saaf-living-map (public, validated by its build, hours behind): `MapAgent`;
 //  - the agent's own agent.yaml, read live by the server for signed-in members: `Manifest`.
-// `LivingMapAgent` is the merged result the API serves. The mandate, owners and any other key of agent.yaml exist only
-// there, never in the bundled copy of map.json (data/living-map.json) and never in a public file.
+// `LivingMapAgent` is the merged result the API serves. The mandate, owners and plan of agent.yaml exist only there, never in
+// a public file. Keys outside the list below are dropped by the server, as the Living Map's own build does.
 
 /** What the server could do with the agent's own agent.yaml. */
 export type ManifestStatus =
@@ -45,8 +45,6 @@ export interface Manifest {
   owners?: string[];
   plan?: string;
   review?: Record<string, unknown>;
-  /** Every other key of the file, cut down to plain, bounded JSON, so nothing the owners wrote is lost. */
-  other: Record<string, unknown>;
 }
 
 /** One agent as map.json publishes it (the allowlisted fields of saaf-living-map's build). */
@@ -71,7 +69,7 @@ export interface MapAgent {
   review?: Record<string, unknown>;
 }
 
-/** Where the public map and the live file disagree. Expected for a while after a change (the map is rebuilt hourly). */
+/** Where the public map and the live file disagree. Expected for a while after a change (the map is rebuilt on a best-effort schedule, often hours apart). */
 export interface Difference {
   field: string;
   map: string;

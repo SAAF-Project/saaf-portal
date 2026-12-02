@@ -99,10 +99,11 @@ describe("AgentSections", () => {
     expect(text(html)).toContain("missing (not on the map)");
   });
 
-  it("shows what the file says beyond the known fields", () => {
-    const t = text(render(own({ owners: ["someone"], future_field: { a: 1 } })));
+  it("shows owners and plan, but nothing the allowlist does not name", () => {
+    const t = text(render(own({ owners: ["someone"], owner_email: "someone@example.invalid", future_field: { a: 1 } })));
     expect(t).toContain("More from agent.yaml");
-    expect(t).toContain("future_field");
+    expect(t).toContain("someone");
+    expect(t).not.toMatch(/future_field|owner_email|example\.invalid|Other keys/);
   });
 
   it("says when the file has no mandate block", () => {

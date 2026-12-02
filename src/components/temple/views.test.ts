@@ -78,10 +78,11 @@ describe("visualisations", () => {
     const map = findView(views, "living-map")!;
     expect(displayOptionsOf(map)).toEqual([]);
     expect(map.supports).toEqual({ filters: false, display: [], relations: false });
-    expect(map.shortName).toBe("Map");
+    expect(map.shortName).toBe("Agents");
+    expect(map.title).toBe("Agent overview, read live"); // not the name of the public Living Map: it reads live files, before the build's checks
     expect(map.tour.map((s) => s.target)).toEqual(["view", "view", "panel", "tour"]);
     expect(map.calculation.join(" ")).toMatch(/only sent to signed-in members/);
-    expect(map.calculation.join(" ")).toMatch(/rebuilt about every hour/);
+    expect(map.calculation.join(" ")).toMatch(/best-effort schedule/);
   });
 
   it("finds a view by id and says nothing for a missing or unknown one, so the chooser shows instead", () => {

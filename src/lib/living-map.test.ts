@@ -79,14 +79,14 @@ beforeEach(() => resetLivingMapMemo());
 describe("loadLivingMap", () => {
   it("does nothing without a token", async () => {
     const gh = fakeGitHub(FILES);
-    const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "", board: board(REPOS) });
+    const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "", board: board(REPOS), discovery: true });
     expect(out).toMatchObject({ source: "unavailable", agents: [], manifests_read: 0 });
     expect(gh.calls).toEqual([]);
   });
 
   it("joins the public map with the live files, and finds agents the map does not know yet", async () => {
     const gh = fakeGitHub(FILES);
-    const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS) });
+    const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS), discovery: true });
     expect(out.source).toBe("live");
     expect(out.meta.generated_at).toBe("2026-11-29T22:19:42+00:00");
     // the template is not an agent, the plain repo has no agent.yaml; the ghost and the outsider come from the map
@@ -104,9 +104,36 @@ describe("loadLivingMap", () => {
     expect(out).toMatchObject({ manifests_read: 2, manifests_unreadable: 0 });
   });
 
+  it("with discovery off, reads and shows only repos the public map lists", async () => {
+    const gh = fakeGitHub(FILES);
+    const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS), discovery: false });
+    expect(gh.yamlCalls()).toEqual(["alpha"]); // delta and the template are on the board with an agent.yaml but not on the map
+    expect(out.agents.map((a) => a.repo)).toEqual(["elsewhere/outsider", "SAAF-Project/alpha", "SAAF-Project/beta", "SAAF-Project/ghost"]);
+    expect(out.agents.find((a) => a.repo.endsWith("/alpha"))).toMatchObject({ manifest_status: "read", description: "Alpha does one thing." }); // the live file still wins for a listed repo
+  });
+
+  it("takes the switch from LIVING_MAP_DISCOVERY, off unless it says on", async () => {
+    const run = async (value: string | undefined) => {
+      resetLivingMapMemo();
+      if (value === undefined) delete process.env.LIVING_MAP_DISCOVERY;
+      else process.env.LIVING_MAP_DISCOVERY = value;
+      const out = await loadLivingMap({ fetchImpl: fakeGitHub(FILES).fetchImpl, token: "t0ken", board: board(REPOS) });
+      return out.agents.some((a) => a.repo.endsWith("/delta"));
+    };
+    const before = process.env.LIVING_MAP_DISCOVERY;
+    try {
+      expect(await run(undefined)).toBe(false);
+      expect(await run("true")).toBe(false);
+      expect(await run("on")).toBe(true);
+    } finally {
+      if (before === undefined) delete process.env.LIVING_MAP_DISCOVERY;
+      else process.env.LIVING_MAP_DISCOVERY = before;
+    }
+  });
+
   it("reads only the repos the board says have an agent.yaml, with the token and past Next's cache", async () => {
     const gh = fakeGitHub(FILES);
-    await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS) });
+    await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS), discovery: true });
     expect(gh.yamlCalls().sort()).toEqual(["alpha", "delta", "template"]);
     expect(gh.calls.every((c) => c.auth === "Bearer t0ken")).toBe(true);
     expect(gh.calls.filter((c) => c.url.endsWith("/agent.yaml")).every((c) => c.cache === "no-store")).toBe(true);
@@ -114,7 +141,7 @@ describe("loadLivingMap", () => {
 
   it("reads a file again only when its repo was pushed to", async () => {
     const gh = fakeGitHub(FILES);
-    const first = { fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS) };
+    const first = { fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS), discovery: true };
     await loadLivingMap(first);
     await loadLivingMap(first);
     expect(gh.yamlCalls().length).toBe(3);
@@ -126,7 +153,7 @@ describe("loadLivingMap", () => {
   it("keeps the public data for a repo that cannot be read, and tries again after a minute", async () => {
     const gh = fakeGitHub({ ...FILES, alpha: 500 });
     let t = 0;
-    const opts = { fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS), now: () => t };
+    const opts = { fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS), discovery: true, now: () => t };
     const out = await loadLivingMap(opts);
     const alpha = out.agents.find((a) => a.repo.endsWith("/alpha"))!;
     expect(alpha).toMatchObject({ manifest_status: "unreadable", manifest_note: "GitHub answered 500", description: "Old.", manifest: null });
@@ -141,7 +168,7 @@ describe("loadLivingMap", () => {
 
   it("shows the agents with their own file when map.json cannot be read", async () => {
     const gh = fakeGitHub({ ...FILES, "map.json": 500 });
-    const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS) });
+    const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS), discovery: true });
     expect(out.source).toBe("repos-only");
     expect(out.agents.map((a) => a.repo)).toEqual(["SAAF-Project/alpha", "SAAF-Project/delta"]);
     expect(out.agents[0]).toMatchObject({ confirmed: true, warnings: [], has_mandate: null, differences: [] });
@@ -154,7 +181,7 @@ describe("loadLivingMap", () => {
 
   it("ignores a map.json of another schema", async () => {
     const gh = fakeGitHub({ ...FILES, "map.json": JSON.stringify({ ...MAP, schema_version: 2 }) });
-    const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS) });
+    const out = await loadLivingMap({ fetchImpl: gh.fetchImpl, token: "t0ken", board: board(REPOS), discovery: true });
     expect(out.source).toBe("repos-only");
   });
 
@@ -195,8 +222,9 @@ describe("parseManifestText", () => {
     }
   });
 
-  it("keeps an unquoted date as text", () => {
+  it("drops a key that is not on the allowlist, also when YAML makes it a date", () => {
     const out = parseManifestText("name: X\nreviewed_on: 2026-11-24\n");
-    expect(out.manifest?.other.reviewed_on).toBe("2026-11-24T00:00:00.000Z");
+    expect(out.manifest).not.toBeNull();
+    expect(JSON.stringify(out.manifest)).not.toContain("2026-11-24"); // reviewed_on is not on the allowlist
   });
 });

@@ -1,9 +1,9 @@
-# Living Map: the complete overview of the SAAF Living Map. See views/README.md for the format.
+# Agent overview: every agent.yaml read live, next to the public Living Map. See views/README.md for the format.
 id: living-map
-name: Living Map
-short_name: Map
-title: The Living Map
-description: The complete overview of the SAAF Living Map. Its agents with everything their own agent.yaml says, and next to them the repos that are not agents yet and the plans that have no repo, in the part of the project they belong to.
+name: Agent overview
+short_name: Agents
+title: Agent overview, read live
+description: Every agent with what its own agent.yaml says now, read live from its repo. This is not the public Living Map, which shows what its build read and checked; next to the agents are the repos that are not agents yet and the plans that have no repo, in the part of the project they belong to.
 preview: preview.jpg
 access: community
 supports:
@@ -11,16 +11,16 @@ supports:
   display: []
   relations: false
 calculation:
-  - This picture does not use the percentages above. It shows what each agent's own agent.yaml says, next to the public Living Map, and what is not on the map yet.
+  - This picture does not use the percentages above. It shows what each agent's own agent.yaml says now, next to the public Living Map, and what is not on the map yet. The public Living Map shows what its build read and checked; this view reads the files live, before those checks, so the two can differ for the same agent.
   - Agents, repos and plans are put together on the repo name, so a plan on an agent's repo is part of that agent's card and nothing is shown twice. Agents are shown at first. The Repos chip adds the repos of the organisation that have no agent.yaml, and the Plans chip adds the plans that have no repo. A repo or plan whose part is not known goes in the last column.
-  - The list of agents comes from the public Living Map (saaf-living-map), which is rebuilt about every hour. Each agent.yaml is also read live from its repo and wins where the two differ. A repo is read again only when it was pushed to.
+  - The list of agents comes from the public Living Map (saaf-living-map), which is rebuilt on a best-effort schedule, often hours apart. Each agent.yaml is also read live from its repo and wins where the two differ. A repo is read again only when it was pushed to.
   - The column of an agent is the part of the project named in its agent.yaml. A repo or a plan follows the part of its plan. The colour of an agent card is its maturity, in the colours of the stages Building, Ready, Tested and Improving. The two earlier stages never appear on a card, because they describe a plan that has no repo yet.
   - The headline counts the repos that have an agent.yaml in their root out of all repos on the standards board, the plans that name a repo or have their code in the main repo out of all plans that need a repo, and the agents the repo owners have confirmed out of all agents.
   - Unconfirmed means the owners have not confirmed the part and maturity in the agent.yaml, or the agent is only a seed. Confirmed is the owners' own statement; nothing verifies it. A card shows its most important tag, and the side panel has the rest. Checks come from the public map and show the date it was built.
   - The side panel opens for every item you click. The mandate is read from the agent's own agent.yaml and is only sent to signed-in members. It is not part of the public Living Map.
 tour:
   - title: Every agent in its part.
-    text: Each column is a part of the project, and each card is one agent of the Living Map, coloured by the maturity its owners wrote in agent.yaml. An empty column is a gap worth knowing about.
+    text: Each column is a part of the project, and each card is one agent, coloured by the maturity its owners wrote in agent.yaml. An empty column is a gap worth knowing about.
     target: view
     focus: { level: project }
   - title: Switch on the rest.
@@ -30,5 +30,5 @@ tour:
     text: An agent, a repo or a plan opens in the side panel, always in the same place. An agent shows its agent.yaml, with the mandate for signed-in members. A repo shows what is missing, and a plan has a way to its full panel.
     target: panel
   - title: Fresher than the public map.
-    text: The public Living Map is rebuilt about every hour. The agent.yaml of each repo is read live, so a change you merged shows here first, and the panel says where the two still differ. You can replay this tour at any time.
+    text: The public Living Map is rebuilt on a best-effort schedule, often hours apart. The agent.yaml of each repo is read live here, so a change you merged shows first, and the panel says where the two still differ. You can replay this tour at any time.
     target: tour

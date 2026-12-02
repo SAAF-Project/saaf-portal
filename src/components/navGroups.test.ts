@@ -54,7 +54,7 @@ describe("navigation groups", () => {
     expect(ids.sort()).toEqual(folders);
     expect(group.items[0].href).toBe("/visualised#/?view=all");
     expect(group.items.map((i) => i.href)).toContain("/visualised#/?view=standards");
-    expect(group.items.at(-1)).toMatchObject({ href: "/visualised#/?view=living-map", label: "Living Map" });
+    expect(group.items.at(-1)).toMatchObject({ href: "/visualised#/?view=living-map", label: "Agent overview" });
   });
 
   it("does not treat a page as active for a longer route with the same start", () => {

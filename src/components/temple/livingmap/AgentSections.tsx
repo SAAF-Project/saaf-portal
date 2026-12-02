@@ -101,7 +101,7 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         <Sec title="Differences" meta={String(agent.differences.length + mismatches.length)} open>
           {agent.differences.length > 0 && (
             <>
-              <p className="hint">The public map is rebuilt about every hour, so it can lag behind the file. The file is what counts.</p>
+              <p className="hint">The public map is rebuilt on a best-effort schedule, often hours apart, so it can lag behind the file. The file is what counts.</p>
               <ul className="lm-list">
                 {agent.differences.map((d) => (
                   <li key={d.field}><strong>{d.field}:</strong> the map says “{d.map}”, the file says “{d.live}”.</li>
@@ -190,14 +190,13 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         )}
       </Sec>
 
-      {m && (m.plan || m.owners || m.review || Object.keys(m.other).length > 0) && (
+      {m && (m.plan || m.owners || m.review) && (
         <Sec title="More from agent.yaml">
           <dl className="lm-facts">
             {m.plan && <Row label="plan">{m.plan}</Row>}
             {m.owners && <Row label="owners"><Chips items={m.owners} /></Row>}
           </dl>
           {m.review && <><h4>review</h4><pre className="lm-json">{JSON.stringify(m.review, null, 2)}</pre></>}
-          {Object.keys(m.other).length > 0 && <><h4>Other keys</h4><pre className="lm-json">{JSON.stringify(m.other, null, 2)}</pre></>}
         </Sec>
       )}
     </>

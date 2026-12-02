@@ -15,6 +15,10 @@ import type { StandardsPayload } from "./repo-standards";
 //    refreshed about once a minute), so there is no extra scan of the organisation. A file is read again only when its
 //    repo was pushed to since the last read, so a refresh costs one call per changed repo.
 //
+//  - Discovery is a switch, off unless LIVING_MAP_DISCOVERY=on. Off: only repos the public map lists are read live. On: an
+//    agent.yaml in any repo of the organisation is shown to members at once, also when the repo is not in the Living Map's
+//    repos.txt. Whether that is allowed is an open decision of the Living Map's maintainers (saaf-living-map#41).
+//
 // Missing data is never an error: a repo that cannot be read keeps its public data and says so.
 
 const ORG = "SAAF-Project";
@@ -110,6 +114,8 @@ export interface LoadOptions {
   /** Where the list of repos and their checks comes from; the shared standards board by default. */
   board?: () => Promise<StandardsPayload>;
   now?: () => number;
+  /** Show an agent.yaml of a repo the public map does not list. Default: LIVING_MAP_DISCOVERY=on, else off. */
+  discovery?: boolean;
 }
 
 const slugOf = (repo: string) => repo.toLowerCase();
@@ -121,6 +127,7 @@ export async function loadLivingMap(options: LoadOptions = {}): Promise<LivingMa
   const fetchImpl = options.fetchImpl ?? fetch;
   const token = options.token ?? process.env.GITHUB_PAT;
   const now = options.now ?? Date.now;
+  const discovery = options.discovery ?? process.env.LIVING_MAP_DISCOVERY === "on";
   const none: LivingMapPayload = { meta: EMPTY_META, agents: [], source: "unavailable", manifests_read: 0, manifests_unreadable: 0 };
   if (!token) return none;
 
@@ -136,6 +143,7 @@ export async function loadLivingMap(options: LoadOptions = {}): Promise<LivingMa
     onBoard.add(r.name.toLowerCase());
     const hasFile = r.checks["agent-yaml"];
     const mapAgent = mapBySlug.get(slugOf(`${ORG}/${r.name}`));
+    if (!discovery && !mapAgent) continue; // a repo the public map does not list is read only when discovery is on
     if (hasFile === true || (hasFile == null && mapAgent?.source_kind === "repo")) wanted.set(r.name.toLowerCase(), { name: r.name, pushedAt: r.pushed_at });
   }
   for (const a of map?.agents ?? []) {
@@ -159,7 +167,7 @@ export async function loadLivingMap(options: LoadOptions = {}): Promise<LivingMa
   // an agent.yaml in a repo the map does not know yet: shown straight away, as long as it is a real manifest
   for (const e of entries) {
     const read = reads.get(e.name.toLowerCase());
-    if (!read || placed.has(e.name.toLowerCase()) || read.status !== "read") continue;
+    if (!discovery || !read || placed.has(e.name.toLowerCase()) || read.status !== "read") continue;
     agents.push(mergeAgent(`${ORG}/${e.name}`, undefined, read.manifest, "read"));
   }
 

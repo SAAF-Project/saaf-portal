@@ -45,7 +45,7 @@ describe("normaliseManifest", () => {
       max_runtime_minutes: 15,
       sharing: "standard_is_shared_mandate_is_private",
     });
-    expect(m.other).toEqual({ something_new: { nested: [1, 2, 3] } });
+    expect("other" in m).toBe(false);
     expect(m.review).toEqual({ verdict: "reviewed" });
   });
 
@@ -74,16 +74,22 @@ describe("normaliseManifest", () => {
     expect(m.mandate).toMatchObject({ purpose: "x", allowed_tools: [], forbidden_actions: [], trusted_inputs: [], human_approval_required_for: [] });
   });
 
-  it("cuts unknown keys down to bounded, plain JSON", () => {
+  it("drops every key outside the allowlist, whatever it holds", () => {
+    const m = normaliseManifest({ name: "A", owner_email: "someone@example.invalid", internal_notes: { text: "private" }, something_new: [1, 2] })!;
+    expect(m.name).toBe("A");
+    expect(Object.keys(m)).not.toContain("owner_email");
+    expect(JSON.stringify(m)).not.toMatch(/example\.invalid|private|something_new/);
+  });
+
+  it("keeps the published review block bounded, plain JSON", () => {
     const deep = { a: { b: { c: { d: { e: { f: "too deep" } } } } } };
-    const long = "x".repeat(5000);
     const many = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`k${i}`, i]));
-    const m = normaliseManifest({ deep, long, many, when: new Date(0), fn: undefined })!;
-    expect(JSON.stringify(m.other.deep)).toContain("[nested too deep]");
-    expect((m.other.long as string).length).toBeLessThan(2100);
-    expect(Object.keys(m.other.many as object).length).toBe(50);
-    expect(m.other.when).toBe("1970-01-01T00:00:00.000Z"); // an unquoted YAML date arrives as a Date; it is kept as text
-    expect("fn" in m.other).toBe(false);
+    const m = normaliseManifest({ review: { deep, long: "x".repeat(5000), many, when: new Date(0) } })!;
+    const r = m.review as Record<string, unknown>;
+    expect(JSON.stringify(r.deep)).toContain("[nested too deep]");
+    expect((r.long as string).length).toBeLessThan(2100);
+    expect(Object.keys(r.many as object).length).toBe(50);
+    expect(r.when).toBe("1970-01-01T00:00:00.000Z"); // an unquoted YAML date arrives as a Date; it is kept as text
   });
 });
 

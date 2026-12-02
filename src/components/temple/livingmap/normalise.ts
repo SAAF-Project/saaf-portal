@@ -47,11 +47,6 @@ export function boundedValue(v: unknown, depth = 0): unknown {
   return undefined; // dates and anything else js-yaml can produce that JSON cannot carry
 }
 
-const KNOWN = new Set([
-  "name", "repo", "island", "maturity", "category", "language", "description", "tags", "depends_on", "open_slots",
-  "confirmed", "mandate", "owners", "plan", "review",
-]);
-
 function parseForbidden(v: unknown): ForbiddenAction[] {
   if (!Array.isArray(v)) return [];
   const out: ForbiddenAction[] = [];
@@ -84,13 +79,8 @@ function parseMandate(v: unknown): Mandate | undefined {
 /** The agent.yaml as a Manifest, or null when what was parsed is not a mapping at all. Never throws. */
 export function normaliseManifest(raw: unknown): Manifest | null {
   if (!isObject(raw)) return null;
-  const other: Raw = {};
-  for (const key of Object.keys(raw)) {
-    if (KNOWN.has(key)) continue;
-    const value = boundedValue(raw[key]);
-    if (value !== undefined) other[key.slice(0, 100)] = value;
-    if (Object.keys(other).length >= MAX_ITEMS) break;
-  }
+  // An allowlist, like the Living Map's own build: only the fields below are read. Any other key of the file (an
+  // owner_email, internal_notes, ...) is dropped here and never reaches the browser.
   return {
     name: text(raw.name),
     repo: text(raw.repo),
@@ -107,7 +97,6 @@ export function normaliseManifest(raw: unknown): Manifest | null {
     owners: raw.owners === undefined ? undefined : textList(raw.owners),
     plan: text(raw.plan),
     review: isObject(raw.review) ? (boundedValue(raw.review) as Raw) : undefined,
-    other,
   };
 }
 
@@ -181,7 +170,7 @@ function differences(repo: string, map: MapAgent, m: Manifest): Difference[] {
 
 /**
  * One agent from its two sources. The live agent.yaml wins for what the owners decide (island, maturity, confirmed,
- * description, dependencies): the map is rebuilt hourly and is only as new as its last build. Where the two disagree the
+ * description, dependencies): the map is rebuilt on a best-effort schedule and is only as new as its last build. Where the two disagree the
  * difference is recorded, not treated as an error. `confirmed` follows the Living Map's own rule: a boolean in the
  * file wins; without one a repo's own file counts as confirmed and a seed does not.
  */
