@@ -88,8 +88,8 @@ export function AgentSections({ agent, mapDate, islandLabel, plan, mismatches = 
         <p>{where}</p>
         <p>
           <strong>{agent.confirmed ? "Confirmed." : "Not confirmed."}</strong>{" "}
-          {agent.confirmed_declared === true && "Confirmed. The owners say they have confirmed this agent's part and maturity in its agent.yaml. That is their own statement; nothing here verifies it."}
-          {agent.confirmed_declared === false && "Not confirmed. The owners have not yet confirmed this agent's part and maturity in its agent.yaml."}
+          {agent.confirmed_declared === true && "The owners say they have confirmed this agent's part and maturity in its agent.yaml. That is their own statement; nothing here verifies it."}
+          {agent.confirmed_declared === false && "The owners have not yet confirmed this agent's part and maturity in its agent.yaml."}
           {agent.confirmed_declared === undefined && agent.manifest_status === "read" && "The file has no confirmed line; the public Living Map counts a repo's own file as confirmed."}
           {agent.manifest_status !== "read" && (agent.confirmed ? "As the public Living Map says: marked confirmed, not independently verified." : "As the public Living Map says: marked unconfirmed.")}
         </p>

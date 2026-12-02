@@ -71,6 +71,8 @@ describe("AgentSections", () => {
 
   it("says what the file says about confirmed", () => {
     expect(text(render(own({ confirmed: true })))).toContain("Confirmed. The owners say they have confirmed this agent's part and maturity in its agent.yaml. That is their own statement; nothing here verifies it.");
+    expect(text(render(own({ confirmed: true })))).not.toContain("Confirmed. Confirmed.");
+    expect(text(render(own({ confirmed: false })))).not.toContain("Not confirmed. Not confirmed.");
     expect(text(render(own({ confirmed: false })))).toContain("Not confirmed. The owners have not yet confirmed this agent's part and maturity in its agent.yaml.");
     expect(text(render(own({ confirmed: undefined })))).toContain("has no confirmed line; the public Living Map counts a repo's own file as confirmed");
   });
