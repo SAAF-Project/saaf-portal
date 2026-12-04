@@ -21,6 +21,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
+      - run: npm exec --offline -- prisma generate
       - run: npm test
       - name: Build without production credentials or database changes
         run: npm run build
