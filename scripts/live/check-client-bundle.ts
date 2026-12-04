@@ -3,11 +3,11 @@ import { join } from "node:path";
 import seed from "../../src/lib/live/symposium-seed.json";
 
 const roots = [
-  ".next/output/static/_next/static/chunks",
-  ".vercel/output/static/_next/static/chunks",
-  ".next/static/chunks",
+  ".next/output/static",
+  ".vercel/output/static",
+  ".next/static",
 ];
-if (process.env.VERCEL === "1") roots.unshift("/vercel/output/static/_next/static/chunks");
+if (process.env.VERCEL === "1") roots.unshift("/vercel/output/static");
 
 function clientScripts(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
