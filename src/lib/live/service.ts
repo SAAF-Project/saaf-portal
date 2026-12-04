@@ -192,7 +192,7 @@ export async function adminSnapshot(id: string, username: string) {
   const event = await getLivePrisma().liveEvent.findUnique({ where: { id }, include: { questions: { orderBy: { position: "asc" }, include: { _count: { select: { responses: true } } } }, _count: { select: { participants: true } } } });
   if (!event) throw new LiveError("Bijeenkomst niet gevonden.", 404);
   if (!canOperate(event, username)) throw new LiveError("Geen toegang tot deze bijeenkomst.", 403);
-  return { event, is_owner: isOwner(event, username), presenter_url: safePresenterUrl(process.env.LIVE_PRESENTER_ORIGIN), presenter_token_available:!!process.env.LIVE_PRESENTER_SECRET && process.env.LIVE_PRESENTER_SECRET.length>=32 };
+  return { event, is_owner: isOwner(event, username), presenter_url: safePresenterUrl(process.env.LIVE_PRESENTER_ORIGIN), export_token_available:!!process.env.LIVE_EXPORT_SECRET && process.env.LIVE_EXPORT_SECRET.length>=32, presenter_token_available:!!process.env.LIVE_PRESENTER_SECRET && process.env.LIVE_PRESENTER_SECRET.length>=32 };
 }
 function safePresenterUrl(value?: string) {
   try {
