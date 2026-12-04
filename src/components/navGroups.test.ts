@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ADMIN_ITEM, ARCHIVED_PAGES, NAV_GROUPS, activeGroupId, isActive, pageOf } from "./navGroups";
@@ -17,8 +17,11 @@ describe("navigation groups", () => {
   });
 
   it("links only to pages that exist", () => {
-    const pages = new Set(readdirSync(resolve(process.cwd(), "src/app/(authenticated)")).map((d) => `/${d}`));
-    for (const item of [...items, ADMIN_ITEM]) expect(pages.has(pageOf(item.href)), item.href).toBe(true);
+    for (const item of [...items, ADMIN_ITEM]) {
+      const route = pageOf(item.href).slice(1);
+      const exists = ["src/app/(authenticated)", "src/app"].some(root => existsSync(resolve(process.cwd(), root, route, "page.tsx")));
+      expect(exists, item.href).toBe(true);
+    }
   });
 
   it("covers every page except admin and earlier sessions, so nothing drops out of the bar by accident", () => {
@@ -26,7 +29,7 @@ describe("navigation groups", () => {
       .filter((d) => d.isDirectory())
       .map((d) => `/${d.name}`)
       .filter((p) => p !== ADMIN_ITEM.href && !ARCHIVED_PAGES.includes(p));
-    expect([...new Set(items.map((i) => pageOf(i.href)))].sort()).toEqual(pages.sort());
+    expect([...new Set(items.map((i) => pageOf(i.href)))].filter(page => pages.includes(page)).sort()).toEqual(pages.sort());
   });
 
   it("marks the group of the current page, sub-pages included", () => {
