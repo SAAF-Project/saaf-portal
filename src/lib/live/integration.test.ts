@@ -7,7 +7,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 import { commitment } from "./security";
 let prisma: PrismaClient;
 vi.mock("@/lib/prisma",()=>({getLivePrisma:()=>prisma}));
-import { administer, adminSnapshot, createEvent, exportCsv, join, mine, publicSnapshot, resultExport, vote, presenterStatus, presenterTransition, saveProfile, privateIntakeExport } from "./service";
+import { administer, adminSnapshot, createEvent, exportCsv, join, mine, publicSnapshot, resultExport, vote, presenterStatus, presenterTransition, presenterPanelStatus, presenterPanelTransition, saveProfile, privateIntakeExport } from "./service";
 let db: PGlite; let server:PGLiteSocketServer; let sequence=0;
 const base={text:"Welk antwoord?",type:"quiz",options:[{value:"A",label:"Een"},{value:"B",label:"Twee"}],correctAnswer:"A",answerSource:"Synthetic test evidence"};
 async function fixture(type="quiz") {
@@ -29,7 +29,7 @@ const testBank = [
 });
 beforeAll(async()=>{
   db=await PGlite.create();
-  await db.exec([readFileSync("prisma/migrations/202611150001_saaf_live/migration.sql","utf8"), readFileSync("prisma/migrations/202612010001_saaf_presenter/migration.sql","utf8")].join("\n"));
+  await db.exec([readFileSync("prisma/migrations/202611150001_saaf_live/migration.sql","utf8"), readFileSync("prisma/migrations/202612010001_saaf_presenter/migration.sql","utf8"), readFileSync("prisma/migrations/202612040001_live_panels/migration.sql","utf8")].join("\n"));
   server=new PGLiteSocketServer({db,host:"127.0.0.1",port:0});await server.start();
   // One backend connection: PGlite is for SQL/service integration, not load evidence.
   const connectionString="postgresql://postgres:postgres@"+server.getServerConn()+"/saaf_live_test";
@@ -46,12 +46,12 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
     expect(result.event.questions.every(q => q.aiCommitment === null)).toBe(true);
     expect((await publicSnapshot(event.code)).question).toBeNull();
   });
-  it("imports all source codes and reveals multi-select counts against people who answered", async () => {
+  it("imports all source codes as single answers and rejects multiple choices", async () => {
     const event=await createEvent("msacc",{code:"test-imran",title:"Imran rehearsal"});
     await administer(event.id,"msacc",{action:"import_imran",questions:testBank});
     const questions=(await adminSnapshot(event.id,"msacc")).event.questions;
     expect(questions).toHaveLength(50);
-    expect(questions.filter(q=>q.type==="multi")).toHaveLength(9);
+    expect(questions.filter(q=>q.type==="multi")).toHaveLength(0);
     expect(questions.find(q=>q.sourceCode==="IM-Q37")?.options).toHaveLength(10);
     expect(questions.find(q=>q.sourceCode==="IM-Q25")?.text).toBe(questions.find(q=>q.sourceCode==="IM-Q26")?.text);
     await administer(event.id,"msacc",{action:"publish"});
@@ -61,17 +61,18 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
     await presenterTransition(event.code,"IM-Q45","open");
     await presenterTransition(event.code,"IM-Q45","open");
     await expect(vote(event.code,token,id,["A","B","C","D"])).rejects.toThrow();
-    await vote(event.code,token,id,["B","A"]);
-    await vote(event.code,token,id,["A","B"]);
-    await vote(event.code,other,id,["A","C"]);
+    await expect(vote(event.code,token,id,["B","A"])).rejects.toThrow();
+    await vote(event.code,token,id,"B");
+    await vote(event.code,token,id,"A");
+    await vote(event.code,other,id,"C");
     expect((await publicSnapshot(event.code)).question).toMatchObject({response_count:2,counts:null});
-    expect((await mine(event.code,token)).answers[0].value).toEqual(["A","B"]);
+    expect((await mine(event.code,token)).answers[0].value).toBe("A");
     await presenterTransition(event.code,"IM-Q45","close");
     expect((await resultExport(event.code)).questions).toHaveLength(0);
     await presenterTransition(event.code,"IM-Q45","reveal");
     expect((await resultExport(event.code)).questions[0]).toMatchObject({source_code:"IM-Q45",response_count:2});
     const result=(await publicSnapshot(event.code)).question!;
-    expect(result.counts?.slice(0,3).map(o=>o.count)).toEqual([2,1,1]);
+    expect(result.counts?.slice(0,3).map(o=>o.count)).toEqual([1,0,1]);
   });
   it("keeps profiles and private questions away from public and Presenter results", async () => {
     const event=await createEvent("msacc",{code:"test-private",title:"Private rehearsal",operators:["operator"]});
@@ -150,6 +151,115 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
   });
   it("ending closes votes but still permits revealing the final result",async()=>{
     const {event,question}=await fixture("choice");await administer(event.id,"msacc",{action:"open",question_id:question.id});const token=await join(event.code,undefined,"test");await vote(event.code,token,question.id,"A");
-    await administer(event.id,"msacc",{action:"end"});await expect(vote(event.code,token,question.id,"B")).rejects.toThrow("niet meer actief");await expect(join(event.code,undefined,"test")).rejects.toThrow("afgelopen");await administer(event.id,"msacc",{action:"reveal",question_id:question.id});expect((await resultExport(event.code)).questions[0].response_count).toBe(1);
+    await administer(event.id,"msacc",{action:"end"});await expect(vote(event.code,token,question.id,"B")).rejects.toThrow("gesloten");await expect(join(event.code,undefined,"test")).rejects.toThrow("afgelopen");await administer(event.id,"msacc",{action:"reveal",question_id:question.id});expect((await resultExport(event.code)).questions[0].response_count).toBe(1);
+  });
+});
+
+async function panelFixture() {
+  const event=await createEvent("msacc",{code:"test-panel-"+(++sequence),title:"Synthetische panelrepetitie",operators:["operator"]});
+  await administer(event.id,"msacc",{action:"import_imran",questions:testBank});
+  await administer(event.id,"msacc",{action:"publish"});
+  const questions=(await adminSnapshot(event.id,"msacc")).event.questions;
+  return {event,questions,q:(code:string)=>questions.find(q=>q.sourceCode==="IM-"+code)!};
+}
+describe("Panel intake independent of display cues",()=>{
+  it("opens a complete set once, hides other panels and accepts out-of-order answers",async()=>{
+    const {event,q}=await panelFixture();
+    const token=await join(event.code,undefined,"panel-test");
+    await expect(vote(event.code,token,q("Q31").id,"A")).rejects.toThrow();
+    expect((await publicSnapshot(event.code)).panel).toBeNull();
+    await presenterPanelTransition(event.code,"technology-panel","open_panel");
+    await presenterPanelTransition(event.code,"technology-panel","open_panel");
+    const snapshot=await publicSnapshot(event.code);
+    expect(snapshot.question).toBeNull();
+    expect(snapshot.panel?.questions.map(q=>q.source_code)).toEqual(["IM-Q31","IM-Q32","IM-Q33","IM-Q34"]);
+    expect(snapshot.panel?.questions.every(q=>q.status==="open" && q.type==="choice" && q.counts===null)).toBe(true);
+    await vote(event.code,token,q("Q34").id,"C");
+    await vote(event.code,token,q("Q31").id,"A");
+    await vote(event.code,token,q("Q34").id,"B");
+    await vote(event.code,token,q("Q34").id,"B");
+    expect((await mine(event.code,token)).answers).toHaveLength(2);
+    expect((await mine(event.code,token)).answers.find(a=>a.question_id===q("Q34").id)?.value).toBe("B");
+    for (const bad of [["A"],["A","B"],null,"not-an-option",42]) await expect(vote(event.code,token,q("Q32").id,bad)).rejects.toThrow();
+    await expect(vote(event.code,token,q("Q30").id,"A")).rejects.toThrow();
+    await expect(presenterPanelTransition(event.code,"academia","open_panel")).rejects.toThrow("Sluit eerst");
+    await expect(presenterTransition(event.code,"IM-Q01","open")).rejects.toThrow("Sluit eerst");
+  });
+  it("freezes just the revealed question and requires an explicit display cue on revisits",async()=>{
+    const {event,q}=await panelFixture();
+    const token=await join(event.code,undefined,"panel-test");
+    await presenterPanelTransition(event.code,"technology-panel","open_panel");
+    await vote(event.code,token,q("Q31").id,"B");
+    await presenterTransition(event.code,"IM-Q31","present");
+    expect(await publicSnapshot(event.code)).toMatchObject({display_results:false,question:{source_code:"IM-Q31",counts:null}});
+    expect((await resultExport(event.code)).questions).toEqual([]);
+    await presenterTransition(event.code,"IM-Q31","reveal");
+    const frozen=await presenterStatus(event.code,"IM-Q31");
+    expect(frozen).toMatchObject({status:"revealed",display_results:true,question:{response_count:1}});
+    expect(frozen.question?.closed_at).toBeTruthy();
+    await expect(vote(event.code,token,q("Q31").id,"A")).rejects.toThrow("gesloten");
+    await vote(event.code,token,q("Q32").id,"C");
+    await presenterTransition(event.code,"IM-Q32","present");
+    expect((await publicSnapshot(event.code)).question).toMatchObject({source_code:"IM-Q32",counts:null});
+    await presenterTransition(event.code,"IM-Q31","present");
+    expect(await publicSnapshot(event.code)).toMatchObject({display_results:false,question:{status:"revealed"}});
+    await presenterTransition(event.code,"IM-Q31","reveal");
+    expect(await presenterStatus(event.code,"IM-Q31")).toMatchObject({display_results:true,question:{closed_at:frozen.question?.closed_at}});
+    const exported=await resultExport(event.code);
+    expect(exported.questions.map(q=>q.source_code)).toEqual(["IM-Q31"]);
+    expect(exported.questions[0].counts.reduce((sum,c)=>sum+c.count,0)).toBe(exported.questions[0].response_count);
+    expect(JSON.stringify(exported)).not.toContain(token);
+  });
+  it("closes the reserved question without revealing it and does not reopen a completed panel",async()=>{
+    const {event,q}=await panelFixture();
+    await administer(event.id,"operator",{action:"open_panel",panel:"technology-panel"});
+    const token=await join(event.code,undefined,"panel-test");
+    await vote(event.code,token,q("Q34").id,"A");
+    await presenterTransition(event.code,"IM-Q31","present");
+    await presenterTransition(event.code,"IM-Q31","reveal");
+    await administer(event.id,"operator",{action:"close_panel",panel:"technology-panel"});
+    await presenterPanelTransition(event.code,"technology-panel","close_panel");
+    expect(await presenterPanelStatus(event.code,"technology-panel")).toMatchObject({active:false});
+    expect(await presenterStatus(event.code,"IM-Q34")).toMatchObject({status:"closed",question:{counts:null}});
+    await expect(vote(event.code,token,q("Q34").id,"B")).rejects.toThrow("gesloten");
+    expect((await resultExport(event.code)).questions.map(q=>q.source_code)).toEqual(["IM-Q31"]);
+    await expect(presenterPanelTransition(event.code,"technology-panel","open_panel")).rejects.toThrow("niet opnieuw");
+    await presenterPanelTransition(event.code,"accountancy","open_panel");
+    await expect(presenterTransition(event.code,"IM-Q34","present")).rejects.toThrow("actieve panel");
+    await expect(presenterTransition(event.code,"IM-Q31","show")).rejects.toThrow("Sluit eerst");
+  });
+  it("keeps private fields out, preserves grouping on copies and refuses incomplete sets",async()=>{
+    const {event,q}=await panelFixture();
+    const copied=await administer(event.id,"msacc",{action:"copy",code:"test-panel-copy-"+(++sequence),title:"Kopie"}) as {id:string};
+    const copy=(await adminSnapshot(copied.id,"msacc")).event;
+    expect(copy.activePanelKey).toBeNull();
+    expect(copy.questions.find(q=>q.sourceCode==="IM-Q31")?.panelKey).toBe("technology-panel");
+    expect(copy.questions.filter(q=>q.participantOnly).every(q=>q.panelKey===null)).toBe(true);
+    await presenterPanelTransition(event.code,"saaf","open_panel");
+    const panel=(await publicSnapshot(event.code)).panel!;
+    expect(panel.questions.map(q=>q.source_code)).toEqual(["IM-Q04","IM-Q05"]);
+    expect(JSON.stringify(panel)).not.toContain("budget");
+    await expect(administer(event.id,"stranger",{action:"close_panel",panel:"saaf"})).rejects.toThrow("Geen toegang");
+    await presenterPanelTransition(event.code,"saaf","close_panel");
+    await administer(event.id,"msacc",{action:"delete_question",question_id:q("Q34").id});
+    await expect(presenterPanelTransition(event.code,"technology-panel","open_panel")).rejects.toThrow("volledige panelset");
+    expect((await presenterStatus(event.code,"IM-Q31")).status).toBe("draft");
+    await expect(presenterPanelTransition(event.code,"unknown","open_panel")).rejects.toThrow("Onbekend");
+    await expect(administer(copy.id,"msacc",{action:"open_panel",panel:"technology-panel"})).rejects.toThrow("niet live");
+  });
+  it("isolates guest tokens and freezes all remaining questions when the day ends",async()=>{
+    const first=await panelFixture(),second=await panelFixture();
+    await presenterPanelTransition(first.event.code,"technology-panel","open_panel");
+    await presenterPanelTransition(second.event.code,"technology-panel","open_panel");
+    const token=await join(first.event.code,undefined,"panel-test");
+    await expect(vote(second.event.code,token,second.q("Q31").id,"A")).rejects.toThrow("opnieuw");
+    await expect(vote(first.event.code,token,second.q("Q31").id,"A")).rejects.toThrow();
+    await vote(first.event.code,token,first.q("Q32").id,"A");
+    await administer(first.event.id,"msacc",{action:"end"});
+    await expect(vote(first.event.code,token,first.q("Q32").id,"B")).rejects.toThrow("gesloten");
+    expect((await prisma.liveQuestion.findMany({where:{eventId:first.event.id,status:"open"}}))).toHaveLength(0);
+    expect((await publicSnapshot(first.event.code)).panel).toBeNull();
+    await administer(first.event.id,"msacc",{action:"reveal",question_id:first.q("Q32").id});
+    expect((await resultExport(first.event.code)).questions[0].response_count).toBe(1);
   });
 });

@@ -1,3 +1,4 @@
+import { panelForSourceCode } from "./panels";
 const PRIVATE_SYMPOSIUM_QUESTIONS = new Set(["IM-Q06","IM-Q36","IM-Q47"]);
 
 export type QuestionType = "choice" | "scale" | "quiz" | "multi";
@@ -7,6 +8,7 @@ export type QuestionInput = {
   text: string; type: QuestionType; options: Option[]; scaleMin: number; scaleMax: number;
   correctAnswer: string | null; answerSource: string;
   sourceCode?: string | null; maxSelections?: number | null; unknownOption?: boolean; participantOnly?: boolean;
+  panelKey?: string | null;
 };
 export class LiveError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -43,6 +45,7 @@ export function questionInput(value: unknown): QuestionInput {
   const answerSource = type === "quiz" ? text(input.answerSource, "Bron/toelichting bij het juiste antwoord", 2000) : "";
   const sourceCode = input.sourceCode == null ? null : text(input.sourceCode, "Vraagcode", 30);
   if (sourceCode && !/^[A-Z0-9-]+$/.test(sourceCode)) throw new LiveError("Ongeldige vraagcode.");
+  if (sourceCode?.startsWith("IM-") && type === "multi") throw new LiveError("Kies voor symposiumvragen één beste antwoord.");
   const maxSelections = type === "multi" ? input.maxSelections ?? options.length : null;
   if (maxSelections !== null && (typeof maxSelections !== "number" || !Number.isInteger(maxSelections) || maxSelections < 1 || maxSelections > options.length)) {
     throw new LiveError("Ongeldig maximum voor het aantal keuzes.");
@@ -52,6 +55,7 @@ export function questionInput(value: unknown): QuestionInput {
   return {
     text: question, type, options, scaleMin, scaleMax, correctAnswer, answerSource, sourceCode, maxSelections,
     unknownOption: type === "scale" && input.unknownOption === true, participantOnly,
+    panelKey: participantOnly || type === "quiz" ? null : panelForSourceCode(sourceCode),
   };
 }
 type AnswerQuestion = {type: string; options: unknown; scaleMin: number; scaleMax: number; unknownOption?: boolean; maxSelections?: number | null};

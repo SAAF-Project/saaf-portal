@@ -6,6 +6,7 @@ import { LiveError, countsFor, csvCell, displayAnswer, operatorNames, optionsFor
 import { symposiumQuestions } from "./symposium";
 import { symposiumBank } from "./symposium-bank";
 import { profileInput } from "./profile";
+import { livePanels } from "./panels";
 
 type Tx = Prisma.TransactionClient;
 type Event = Prisma.LiveEventGetPayload<object>;
@@ -62,10 +63,12 @@ export async function vote(code: string, token: string | undefined, questionId: 
   const event = await eventByCode(code);
   return getLivePrisma().$transaction(async tx => {
     const locked = await lockEvent(tx, event.id, false);
-    if (locked.status !== "live" || locked.activeQuestionId !== questionId) throw new LiveError("Deze vraag is niet meer actief.", 409);
+    if (locked.status !== "live") throw new LiveError("Deze bijeenkomst is gesloten.", 409);
     await tx.$queryRaw`SELECT id FROM "LiveQuestion" WHERE id = ${questionId} FOR SHARE`;
     const question = await tx.liveQuestion.findUnique({ where: { id: questionId } });
     if (!question || question.eventId !== event.id || question.status !== "open" || (question.participantOnly && !privateEnabled(locked))) throw new LiveError("De stemming is gesloten.", 409);
+    const inPanel = question.panelKey && question.panelKey === locked.activePanelKey && !question.participantOnly;
+    if (!inPanel && locked.activeQuestionId !== questionId) throw new LiveError("Deze vraag is niet meer actief.",409);
     const participant = await tx.liveParticipant.findUnique({ where: { eventId_tokenHash: { eventId: event.id, tokenHash: tokenHash(token) } } });
     if (!participant) throw new LiveError("Open de deelnamelink opnieuw om mee te doen.", 401);
     const answer = validAnswer(question, value);
@@ -154,7 +157,7 @@ async function visibleQuestion(question: Question) {
 export async function publicSnapshot(code: string) {
   const event = await eventByCode(code);
   const summary = {code:event.code,title:event.title,sponsor:event.sponsor,status:event.status};
-  if (event.status === "draft") return {event:summary,question:null,score:{ai:0,audience:0},rounds:[]};
+  if (event.status === "draft") return {event:summary,question:null,panel:null,display_results:false,score:{ai:0,audience:0},rounds:[]};
   const active = event.activeQuestionId ? await getLivePrisma().liveQuestion.findUnique({where:{id:event.activeQuestionId}}) : null;
   const quizzes = await getLivePrisma().liveQuestion.findMany({
     where:{eventId:event.id,type:"quiz",status:"revealed",participantOnly:false},orderBy:{position:"asc"},
@@ -165,7 +168,12 @@ export async function publicSnapshot(code: string) {
       ai_commitment:q.aiCommitment,ai_nonce:q.aiNonce,...score(counts,q.correctAnswer!,q.aiAnswer)};
   }));
   const question = active && !active.participantOnly && active.status !== "draft" ? await visibleQuestion(active) : null;
-  return {event:summary,question,participant_prompt:!!active?.participantOnly && active.status === "open" && privateEnabled(event),score:{ai:rounds.reduce((n,r)=>n+r.ai_point,0),audience:rounds.reduce((n,r)=>n+r.audience_point,0)},rounds};
+  const definition = livePanels.find(panel=>panel.key===event.activePanelKey);
+  const panelQuestions = definition ? await getLivePrisma().liveQuestion.findMany({
+    where:{eventId:event.id,panelKey:definition.key,participantOnly:false,status:{not:"draft"}},orderBy:{position:"asc"},
+  }) : [];
+  const panel = definition ? {key:definition.key,title:definition.title,questions:await Promise.all(panelQuestions.map(visibleQuestion))} : null;
+  return {event:summary,question,panel,display_results:event.showResults,participant_prompt:!!active?.participantOnly && active.status === "open" && privateEnabled(event),score:{ai:rounds.reduce((n,r)=>n+r.ai_point,0),audience:rounds.reduce((n,r)=>n+r.audience_point,0)},rounds};
 }
 export async function listEvents(username: string) {
   const events = await getLivePrisma().liveEvent.findMany({ where: username === "msacc" ? {} : { OR: [{ ownerUsername: username }, { operators: { has: username } }] }, orderBy: { createdAt: "desc" }, include: { _count: { select: { questions: true, participants: true } } } });
@@ -215,7 +223,7 @@ export async function administer(id: string, username: string, input: Record<str
     if (action === "end") {
       if (event.status !== "live") throw new LiveError("De bijeenkomst is niet live.", 409);
       await tx.liveQuestion.updateMany({ where: { eventId: id, status: "open" }, data: { status: "closed", closedAt: new Date() } });
-      return tx.liveEvent.update({ where: { id }, data: { status: "ended" } });
+      return tx.liveEvent.update({ where: { id }, data: { status: "ended", activePanelKey:null } });
     }
     if (action === "delete_event") {
       if (!isOwner(event, username) || event.status !== "draft") throw new LiveError("Alleen de eigenaar kan een concept verwijderen.", 409);
@@ -226,9 +234,10 @@ export async function administer(id: string, username: string, input: Record<str
       const code = codeInput(text(input.code, "Nieuwe code", 32));
       if (await tx.liveEvent.findUnique({ where: { code } })) throw new LiveError("Deze code is al in gebruik.", 409);
       const questions = await tx.liveQuestion.findMany({ where: { eventId: id }, orderBy: { position: "asc" } });
-      return tx.liveEvent.create({ data: { code, title: text(input.title, "Titel", 160), sponsor: event.sponsor, ownerUsername: username, operators: event.operators, questions: { create: questions.map(q => ({ position: q.position, text: q.text, type: q.type, options: q.options as Prisma.InputJsonValue, scaleMin: q.scaleMin, scaleMax: q.scaleMax, sourceCode:q.sourceCode, unknownOption:q.unknownOption, maxSelections:q.maxSelections, participantOnly:q.participantOnly, correctAnswer: q.correctAnswer, answerSource: q.answerSource })) } } });
+      return tx.liveEvent.create({ data: { code, title: text(input.title, "Titel", 160), sponsor: event.sponsor, ownerUsername: username, operators: event.operators, questions: { create: questions.map(q => ({ position: q.position, text: q.text, type: q.type, options: q.options as Prisma.InputJsonValue, scaleMin: q.scaleMin, scaleMax: q.scaleMax, sourceCode:q.sourceCode, panelKey:q.panelKey, unknownOption:q.unknownOption, maxSelections:q.maxSelections, participantOnly:q.participantOnly, correctAnswer: q.correctAnswer, answerSource: q.answerSource })) } } });
     }
-    if (event.status === "ended" && action !== "reveal" && action !== "show") throw new LiveError("Deze bijeenkomst is afgelopen.", 409);
+    if (event.status === "ended" && action !== "reveal" && action !== "show" && action !== "present") throw new LiveError("Deze bijeenkomst is afgelopen.", 409);
+    if (action === "open_panel" || action === "close_panel") return panelTransition(tx,event,text(input.panel,"Panel",40),action);
     if (action === "import_symposium" || action === "import_imran") {
       if (action === "import_symposium" && !event.code.startsWith("test-")) throw new LiveError("Gebruik de synthetische oefenset in een apart testevent.");
       if (await tx.liveQuestion.count({ where: { eventId: id } })) throw new LiveError("Importeer de set alleen in een lege bijeenkomst.", 409);
@@ -268,7 +277,7 @@ async function transition(tx: Tx, event: Event, question: Question, action: unkn
     if (event.status !== "live" || question.status !== "draft") throw new LiveError("Open eerst de bijeenkomst; iedere vraag kan één keer open.", 409);
     if (question.type === "quiz" && !question.aiCommitment) throw new LiveError("Leg eerst het AI-antwoord vast.", 409);
     if (await tx.liveQuestion.count({ where: { eventId: id, status: "open" } })) throw new LiveError("Sluit eerst de actieve vraag.", 409);
-    await tx.liveEvent.update({ where: { id }, data: { activeQuestionId: questionId } });
+    await tx.liveEvent.update({ where: { id }, data: { activeQuestionId: questionId,activePanelKey:null,showResults:false } });
     return tx.liveQuestion.update({ where: { id: questionId }, data: { status: "open", openedAt: new Date() } });
   }
   if (action === "close") {
@@ -277,15 +286,23 @@ async function transition(tx: Tx, event: Event, question: Question, action: unkn
   }
   if (action === "reveal") {
     if (question.participantOnly) throw new LiveError("Afgeschermde resultaten worden niet onthuld.",409);
-    if (question.status !== "closed") throw new LiveError("Sluit de vraag vóór het onthullen.", 409);
-    if (await tx.liveQuestion.count({ where: { eventId: id, status: "open" } })) throw new LiveError("Sluit eerst de actieve stemming.", 409);
-    await tx.liveEvent.update({ where: { id }, data: { activeQuestionId: questionId } });
-    return tx.liveQuestion.update({ where: { id: questionId }, data: { status: "revealed", revealedAt: new Date() } });
+    const panelReveal = !!question.panelKey && event.activePanelKey === question.panelKey;
+    if (question.status !== "closed" && !(panelReveal && question.status === "open")) throw new LiveError("Sluit de vraag vóór het onthullen.", 409);
+    if (!panelReveal && await tx.liveQuestion.count({ where: { eventId: id, status: "open" } })) throw new LiveError("Sluit eerst de actieve stemming.", 409);
+    await tx.liveEvent.update({ where: { id }, data: { activeQuestionId: questionId,showResults:true } });
+    const now=new Date();
+    return tx.liveQuestion.update({ where: { id: questionId }, data: { status: "revealed", closedAt:question.closedAt ?? now, revealedAt:now } });
+  }
+  if (action === "present") {
+    if (question.participantOnly || !["open","closed","revealed"].includes(question.status)) throw new LiveError("Toon een geopende of gesloten openbare vraag.",409);
+    if (event.activePanelKey && event.activePanelKey !== question.panelKey) throw new LiveError("Deze vraag hoort niet bij het actieve panel.",409);
+    if (!event.activePanelKey && await tx.liveQuestion.count({where:{eventId:id,status:"open",id:{not:questionId}}})) throw new LiveError("Sluit eerst de actieve stemming.",409);
+    return tx.liveEvent.update({where:{id},data:{activeQuestionId:questionId,showResults:false}});
   }
   if (action === "show") {
     if (question.status !== "revealed") throw new LiveError("Alleen onthulde resultaten kunnen terug op het scherm.", 409);
-    if (await tx.liveQuestion.count({ where: { eventId: id, status: "open" } })) throw new LiveError("Sluit eerst de actieve stemming.", 409);
-    return tx.liveEvent.update({ where: { id }, data: { activeQuestionId: questionId } });
+    if (!(question.panelKey && event.activePanelKey === question.panelKey) && await tx.liveQuestion.count({ where: { eventId: id, status: "open" } })) throw new LiveError("Sluit eerst de actieve stemming.", 409);
+    return tx.liveEvent.update({ where: { id }, data: { activeQuestionId: questionId,showResults:true } });
   }
   throw new LiveError("Onbekende handeling.");
 }
@@ -296,22 +313,63 @@ export async function presenterStatus(code: string, sourceCode: string) {
   const enabled = !question.participantOnly || privateEnabled(event);
   return {
     event_status:event.status, status:question.status, participant_only:question.participantOnly, enabled,
+    panel_key:question.panelKey, active_panel:event.activePanelKey, active:event.activeQuestionId===question.id, display_results:event.showResults,
     question:question.participantOnly ? null : await visibleQuestion(question),
   };
 }
 export async function presenterTransition(code: string, sourceCode: string, action: unknown) {
-  if (action !== "open" && action !== "close" && action !== "reveal") throw new LiveError("Onbekende regieactie.");
+  if (action !== "open" && action !== "close" && action !== "reveal" && action !== "present" && action !== "show") throw new LiveError("Onbekende regieactie.");
   const event = await eventByCode(code);
   await getLivePrisma().$transaction(async tx => {
     const locked = await lockEvent(tx,event.id);
     const question = await tx.liveQuestion.findUnique({where:{eventId_sourceCode:{eventId:event.id,sourceCode}}});
     if (!question) throw new LiveError("Deze vraagcode staat niet in de gekoppelde bijeenkomst.",404);
-    const completed = {open:"open",close:"closed",reveal:"revealed"}[action];
-    if (question.status === completed) return;
+    const completed = {open:"open",close:"closed",reveal:"revealed",present:null,show:null}[action];
+    if (question.status === completed) {
+      if (action==="reveal") await transition(tx,locked,question,"show");
+      return;
+    }
     if (locked.status !== "live") throw new LiveError("De bijeenkomst is niet live.",409);
     await transition(tx,locked,question,action);
   },{maxWait:10000,timeout:15000});
   return presenterStatus(code,sourceCode);
+}
+
+async function panelTransition(tx:Tx,event:Event,key:string,action:"open_panel"|"close_panel") {
+  const definition=livePanels.find(panel=>panel.key===key);
+  if (!definition) throw new LiveError("Onbekend panel.",404);
+  if (event.status!=="live") throw new LiveError("De bijeenkomst is niet live.",409);
+  const questions=await tx.liveQuestion.findMany({where:{eventId:event.id,panelKey:key},orderBy:{position:"asc"}});
+  if (questions.length!==definition.codes.length || questions.some(q=>q.participantOnly || !definition.codes.includes(q.sourceCode ?? "") || !["choice","scale"].includes(q.type))) {
+    throw new LiveError("Importeer en controleer eerst de volledige panelset met één antwoord per vraag.",409);
+  }
+  if (action==="open_panel") {
+    if (event.activePanelKey===key) return event;
+    if (questions.some(q=>q.status!=="draft")) throw new LiveError("Dit panel is al geopend; gesloten vragen gaan niet opnieuw open.",409);
+    if (await tx.liveQuestion.count({where:{eventId:event.id,status:"open"}})) throw new LiveError("Sluit eerst de actieve stemming of panelset.",409);
+    await tx.liveQuestion.updateMany({where:{eventId:event.id,panelKey:key,status:"draft"},data:{status:"open",openedAt:new Date()}});
+    return tx.liveEvent.update({where:{id:event.id},data:{activePanelKey:key,activeQuestionId:null,showResults:false}});
+  }
+  if (event.activePanelKey!==key) {
+    if (questions.every(q=>["closed","revealed"].includes(q.status))) return event;
+    throw new LiveError("Dit panel is niet actief.",409);
+  }
+  await tx.liveQuestion.updateMany({where:{eventId:event.id,panelKey:key,status:"open"},data:{status:"closed",closedAt:new Date()}});
+  return tx.liveEvent.update({where:{id:event.id},data:{activePanelKey:null}});
+}
+export async function presenterPanelStatus(code:string,key:string) {
+  const event=await eventByCode(code);
+  const definition=livePanels.find(panel=>panel.key===key);
+  if (!definition) throw new LiveError("Onbekend panel.",404);
+  const questions=await getLivePrisma().liveQuestion.findMany({where:{eventId:event.id,panelKey:key,participantOnly:false},orderBy:{position:"asc"}});
+  return {event_status:event.status,panel_key:key,title:definition.title,active:event.activePanelKey===key,
+    questions:await Promise.all(questions.map(visibleQuestion))};
+}
+export async function presenterPanelTransition(code:string,key:string,action:unknown) {
+  if (action!=="open_panel" && action!=="close_panel") throw new LiveError("Onbekende panelactie.");
+  const event=await eventByCode(code);
+  await getLivePrisma().$transaction(async tx=>panelTransition(tx,await lockEvent(tx,event.id),key,action),{maxWait:10000,timeout:15000});
+  return presenterPanelStatus(code,key);
 }
 export async function resultExport(code: string) {
   const event = await eventByCode(code);

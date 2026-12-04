@@ -151,6 +151,8 @@ model LiveEvent {
   operators        String[]          @default([])
   status           String            @default("draft")
   activeQuestionId String?
+  activePanelKey   String?
+  showResults      Boolean           @default(false)
   privateNotice    String?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
@@ -170,6 +172,7 @@ model LiveQuestion {
   scaleMax       Int            @default(5)
   correctAnswer  String?
   sourceCode     String?
+  panelKey       String?
   maxSelections  Int?
   unknownOption  Boolean        @default(false)
   participantOnly Boolean       @default(false)
@@ -187,6 +190,7 @@ model LiveQuestion {
   @@unique([eventId, position])
   @@unique([eventId, sourceCode])
   @@index([eventId, status])
+  @@index([eventId, panelKey])
 }
 
 model LiveParticipant {

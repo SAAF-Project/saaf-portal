@@ -1,4 +1,4 @@
-import { LiveError, questionInput } from "./domain";
+import { LiveError, questionInput, record } from "./domain";
 
 export function symposiumBank(input: unknown) {
   const codes = [
@@ -7,7 +7,9 @@ export function symposiumBank(input: unknown) {
   ];
   if (!Array.isArray(input) || input.length!==codes.length) throw new LiveError("Importeer precies vijftig symposiumvragen.");
   const questions = new Map(input.map(raw=>{
-    const question=questionInput(raw);
+    const input=record(raw);
+    // Accept the original private bank, but use the approved one-best-answer format.
+    const question=questionInput({...input,...(input.type==="multi" ? {type:"choice",maxSelections:null} : {})});
     return [question.sourceCode,question];
   }));
   const ordered=codes.map(code=>{
@@ -15,11 +17,9 @@ export function symposiumBank(input: unknown) {
     if (!question) throw new LiveError("De vraagbank mist "+code+".");
     return question;
   });
-  const expectedMulti = ["IM-R03","IM-Q11","IM-Q17","IM-Q28","IM-Q29","IM-Q31","IM-Q42","IM-Q43","IM-Q45"];
-  if (ordered.filter(q=>q.type==="multi").map(q=>q.sourceCode).join()!==expectedMulti.join() ||
-      ["IM-Q29","IM-Q45"].some(code=>questions.get(code)?.maxSelections!==3) ||
+  if (ordered.some(q=>q.type!=="choice" && q.type!=="scale") ||
       ["IM-Q02","IM-Q41"].some(code=>!questions.get(code)?.unknownOption)) {
-    throw new LiveError("Controleer de schaalvragen en de maximumkeuzes in de vraagbank.");
+    throw new LiveError("Gebruik één antwoord per vraag en controleer de schaalvragen.");
   }
   const before=questions.get("IM-Q25")!;
   const after=questions.get("IM-Q26")!;
