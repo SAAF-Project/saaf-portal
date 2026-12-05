@@ -11,7 +11,7 @@ export type QuestionInput = {
   panelKey?: string | null;
 };
 export class LiveError extends Error {
-  constructor(message: string, public status = 400) { super(message); }
+  constructor(message: string, public status = 400, public audienceMessage?: string) { super(message); }
 }
 export function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new LiveError("Ongeldige invoer.");
@@ -64,22 +64,22 @@ export function validAnswer(q: AnswerQuestion, value: unknown): string {
   if (q.type === "multi") {
     if (!Array.isArray(value) || !value.length || value.length > (q.maxSelections ?? options.length)
       || new Set(value).size !== value.length || value.some(v => !options.some(o => o.value === v))) {
-      throw new LiveError("Kies een geldig aantal verschillende opties.");
+      throw new LiveError("Kies een geldig aantal verschillende opties.", 400, "Choose a valid number of different options.");
     }
     const selected = options.filter(o => value.includes(o.value));
-    if (selected.length > 1 && selected.some(o => o.exclusive)) throw new LiveError("Deze optie kan alleen worden gekozen.");
+    if (selected.length > 1 && selected.some(o => o.exclusive)) throw new LiveError("Deze optie kan alleen worden gekozen.", 400, "Choose this option on its own.");
     return JSON.stringify(selected.map(o => o.value));
   }
-  if (typeof value !== "string" || !options.some(o => o.value === value)) throw new LiveError("Kies een geldige antwoordoptie.");
+  if (typeof value !== "string" || !options.some(o => o.value === value)) throw new LiveError("Kies een geldige antwoordoptie.", 400, "Choose one of the available answers.");
   return value;
 }
 export function displayAnswer(type: string, value: string): string | string[] {
   return type === "multi" ? JSON.parse(value) as string[] : value;
 }
-export function optionsFor(q: AnswerQuestion): Option[] {
+export function optionsFor(q: AnswerQuestion, language: "nl" | "en" = "nl"): Option[] {
   if (q.type !== "scale") return q.options as Option[];
   const options = Array.from({length: q.scaleMax - q.scaleMin + 1}, (_, i) => ({ value: String(q.scaleMin + i), label: String(q.scaleMin + i) }));
-  if (q.unknownOption) options.push({value:"unknown",label:"Onbekend"});
+  if (q.unknownOption) options.push({value:"unknown",label:language === "en" ? "Unknown" : "Onbekend"});
   return options;
 }
 export function countsFor(options: Option[], values: {value: string; count: number}[]) {

@@ -12,5 +12,5 @@ export async function GET(request: NextRequest, context: { params: Promise<{code
     const headers = { ETag: etag, "Cache-Control": "public, max-age=0, s-maxage=1, must-revalidate" };
     if (request.headers.get("if-none-match") === etag) return new NextResponse(null, { status: 304, headers });
     return NextResponse.json(data, { headers });
-  } catch (error) { return errorResponse(error); }
+  } catch (error) { return errorResponse(error, true); }
 }

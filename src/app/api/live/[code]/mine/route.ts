@@ -6,5 +6,5 @@ export async function GET(request: NextRequest, context: { params: Promise<{code
     const { code: raw } = await context.params;
     const code = raw.toLowerCase();
     return NextResponse.json(await mine(code, guestToken(request, code)), { headers: { "Cache-Control": "no-store" } });
-  } catch (error) { return errorResponse(error); }
+  } catch (error) { return errorResponse(error, true); }
 }

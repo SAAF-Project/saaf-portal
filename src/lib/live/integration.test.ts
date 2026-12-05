@@ -74,6 +74,23 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
     const result=(await publicSnapshot(event.code)).question!;
     expect(result.counts?.slice(0,3).map(o=>o.count)).toEqual([1,0,1]);
   });
+  it("localizes the public panel and the unknown option while preserving Presenter and export values", async () => {
+    const event=await createEvent("msacc",{code:"test-english-ui",title:"English UI rehearsal"});
+    await administer(event.id,"msacc",{action:"import_imran",questions:testBank});
+    await administer(event.id,"msacc",{action:"publish"});
+    await presenterPanelTransition(event.code,"opening","open_panel");
+    const panel=(await publicSnapshot(event.code)).panel!;
+    expect(panel.title).toBe("Opening questions");
+    const question=panel.questions.find(q=>q.source_code==="IM-Q02")!;
+    expect(question.options.at(-1)).toEqual({value:"unknown",label:"Unknown"});
+    expect((await presenterStatus(event.code,"IM-Q02")).question?.options.at(-1)).toEqual({value:"unknown",label:"Onbekend"});
+    const guest=await join(event.code,undefined,"english-ui-test");
+    await vote(event.code,guest,question.id,"unknown");
+    expect((await mine(event.code,guest)).answers[0].value).toBe("unknown");
+    await presenterTransition(event.code,"IM-Q02","reveal");
+    expect((await publicSnapshot(event.code)).question?.counts?.at(-1)).toEqual({value:"unknown",label:"Unknown",count:1});
+    expect((await resultExport(event.code)).questions[0].counts.at(-1)).toEqual({value:"unknown",label:"Onbekend",count:1});
+  });
   it("keeps profiles and private questions away from public and Presenter results", async () => {
     const event=await createEvent("msacc",{code:"test-private",title:"Private rehearsal",operators:["operator"]});
     await administer(event.id,"msacc",{action:"import_imran",questions:testBank});

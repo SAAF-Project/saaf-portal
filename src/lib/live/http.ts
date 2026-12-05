@@ -18,11 +18,26 @@ export async function body(request: Request, limit=16384) {
     throw new LiveError("Ongeldige JSON.");
   }
 }
-export function errorResponse(error: unknown) {
-  if (error instanceof LiveError) return NextResponse.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+const audienceErrors: Record<number, string> = {
+  400: "Please check your answer and try again.",
+  401: "Open the participation link again to join.",
+  403: "This action is unavailable. Open the participation link again.",
+  404: "We couldn’t find this event. Check the event code.",
+  409: "This question or event is no longer open.",
+  413: "This submission is too large.",
+  415: "This request format is unsupported.",
+  429: "Too many requests. Wait a moment and try again.",
+};
+const audienceUnavailable = "Temporarily unavailable. Please try again. Confirmed answers stay saved.";
+
+export function errorResponse(error: unknown, audience = false) {
+  if (error instanceof LiveError) {
+    const message = audience ? error.audienceMessage ?? audienceErrors[error.status] ?? audienceUnavailable : error.message;
+    return NextResponse.json({ error: message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+  }
   // Do not return DB URLs, token hashes, or provider exceptions.
   console.error("SAAF Live request failed", error instanceof Error ? error.name : "unknown");
-  return NextResponse.json({ error: "Tijdelijk niet beschikbaar. Probeer opnieuw; je bevestigde antwoord blijft bewaard." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ error: audience ? audienceUnavailable : "Tijdelijk niet beschikbaar. Probeer opnieuw; je bevestigde antwoord blijft bewaard." }, { status: 503, headers: { "Cache-Control": "no-store" } });
 }
 export function cookieName(code: string) { return "saaf-live-" + code; }
 export function guestToken(request: NextRequest, code: string) { return request.cookies.get(cookieName(code))?.value; }
