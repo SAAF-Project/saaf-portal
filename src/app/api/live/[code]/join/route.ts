@@ -11,5 +11,5 @@ export async function POST(request: NextRequest, context: { params: Promise<{cod
     const response = NextResponse.json({ joined: true }, { headers: { "Cache-Control": "no-store" } });
     response.cookies.set(cookieName(code), token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/api/live/" + code, maxAge: 60 * 60 * 24 * 7 });
     return response;
-  } catch (error) { return errorResponse(error); }
+  } catch (error) { return errorResponse(error, true); }
 }

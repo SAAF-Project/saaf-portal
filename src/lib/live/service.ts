@@ -43,7 +43,8 @@ async function rate(tx: Tx, key: string, limit: number) {
 }
 export async function join(code: string, token: string | undefined, ip: string) {
   const event = await eventByCode(code);
-  if (event.status !== "live") throw new LiveError(event.status === "ended" ? "Deze bijeenkomst is afgelopen." : "De bijeenkomst is nog niet geopend.", 409);
+  if (event.status === "ended") throw new LiveError("Deze bijeenkomst is afgelopen.", 409, "This event has ended.");
+  if (event.status !== "live") throw new LiveError("De bijeenkomst is nog niet geopend.", 409, "This event hasn’t opened yet.");
   if (token && TOKEN_PATTERN.test(token)) {
     const existing = await getLivePrisma().liveParticipant.findUnique({ where: { eventId_tokenHash: { eventId: event.id, tokenHash: tokenHash(token) } } });
     if (existing) return token;
@@ -66,9 +67,9 @@ export async function vote(code: string, token: string | undefined, questionId: 
     if (locked.status !== "live") throw new LiveError("Deze bijeenkomst is gesloten.", 409);
     await tx.$queryRaw`SELECT id FROM "LiveQuestion" WHERE id = ${questionId} FOR SHARE`;
     const question = await tx.liveQuestion.findUnique({ where: { id: questionId } });
-    if (!question || question.eventId !== event.id || question.status !== "open" || (question.participantOnly && !privateEnabled(locked))) throw new LiveError("De stemming is gesloten.", 409);
+    if (!question || question.eventId !== event.id || question.status !== "open" || (question.participantOnly && !privateEnabled(locked))) throw new LiveError("De stemming is gesloten.", 409, "Voting is closed for this question.");
     const inPanel = question.panelKey && question.panelKey === locked.activePanelKey && !question.participantOnly;
-    if (!inPanel && locked.activeQuestionId !== questionId) throw new LiveError("Deze vraag is niet meer actief.",409);
+    if (!inPanel && locked.activeQuestionId !== questionId) throw new LiveError("Deze vraag is niet meer actief.", 409, "This question is no longer active.");
     const participant = await tx.liveParticipant.findUnique({ where: { eventId_tokenHash: { eventId: event.id, tokenHash: tokenHash(token) } } });
     if (!participant) throw new LiveError("Open de deelnamelink opnieuw om mee te doen.", 401);
     const answer = validAnswer(question, value);
@@ -97,7 +98,7 @@ export async function mine(code: string, token?: string) {
     })),
     private_question: active?.participantOnly && active.status === "open" ? {
       id:active.id, text:active.text, type:active.type, status:active.status,
-      options:optionsFor(active), max_selections:active.maxSelections,
+      options:optionsFor(active, "en"), max_selections:active.maxSelections,
     } : null,
     private_notice:enabled ? event.privateNotice : null,
     profile_enabled:enabled && event.status === "live",
@@ -110,7 +111,7 @@ export async function saveProfile(code: string, token: string | undefined, input
   const profile = profileInput(input);
   return getLivePrisma().$transaction(async tx => {
     const locked = await lockEvent(tx,event.id,false);
-    if (locked.status !== "live" || !privateEnabled(locked)) throw new LiveError("Profielinvoer staat uit.",403);
+    if (locked.status !== "live" || !privateEnabled(locked)) throw new LiveError("Profielinvoer staat uit.", 403, "Profile submission is unavailable.");
     const participant = await tx.liveParticipant.findUnique({
       where:{eventId_tokenHash:{eventId:event.id,tokenHash:tokenHash(token)}},
     });
@@ -131,7 +132,7 @@ export async function privateIntakeExport(id: string, username: string) {
     answers:p.responses.map(r => ({question_id:r.question.sourceCode ?? r.question.id, value:displayAnswer(r.question.type,r.value)})),
   }))};
 }
-async function aggregate(question: Question) {
+async function aggregate(question: Question, options = optionsFor(question)) {
   const groups = await getLivePrisma().liveResponse.groupBy({ by: ["value"], where: { questionId: question.id }, _count: { _all: true } });
   const response_count = groups.reduce((sum,g) => sum + g._count._all,0);
   const totals = new Map<string,number>();
@@ -139,13 +140,14 @@ async function aggregate(question: Question) {
     const values = question.type === "multi" ? displayAnswer("multi",group.value) as string[] : [group.value];
     for (const value of values) totals.set(value,(totals.get(value) ?? 0) + group._count._all);
   }
-  return {response_count, counts:countsFor(optionsFor(question),Array.from(totals,([value,count])=>({value,count})))};
+  return {response_count, counts:countsFor(options,Array.from(totals,([value,count])=>({value,count})))};
 }
-async function visibleQuestion(question: Question) {
-  const {response_count,counts} = await aggregate(question);
+async function visibleQuestion(question: Question, language: "nl" | "en" = "nl") {
+  const options = optionsFor(question, language);
+  const {response_count,counts} = await aggregate(question, options);
   return {
     id:question.id, source_code:question.sourceCode, text:question.text, type:question.type, status:question.status,
-    options:optionsFor(question), max_selections:question.maxSelections, response_count,
+    options, max_selections:question.maxSelections, response_count,
     counts:question.status === "revealed" ? counts : null,
     opened_at:question.openedAt?.toISOString(), closed_at:question.closedAt?.toISOString(),
     ai_commitment:question.aiCommitment, ai_committed_at:question.aiCommittedAt?.toISOString(),
@@ -167,12 +169,12 @@ export async function publicSnapshot(code: string) {
     return {question_id:q.id,question:q.text,correct_answer:q.correctAnswer,ai_answer:q.aiAnswer,
       ai_commitment:q.aiCommitment,ai_nonce:q.aiNonce,...score(counts,q.correctAnswer!,q.aiAnswer)};
   }));
-  const question = active && !active.participantOnly && active.status !== "draft" ? await visibleQuestion(active) : null;
+  const question = active && !active.participantOnly && active.status !== "draft" ? await visibleQuestion(active, "en") : null;
   const definition = livePanels.find(panel=>panel.key===event.activePanelKey);
   const panelQuestions = definition ? await getLivePrisma().liveQuestion.findMany({
     where:{eventId:event.id,panelKey:definition.key,participantOnly:false,status:{not:"draft"}},orderBy:{position:"asc"},
   }) : [];
-  const panel = definition ? {key:definition.key,title:definition.title,questions:await Promise.all(panelQuestions.map(visibleQuestion))} : null;
+  const panel = definition ? {key:definition.key,title:definition.audienceTitle,questions:await Promise.all(panelQuestions.map(question => visibleQuestion(question, "en")))} : null;
   return {event:summary,question,panel,display_results:event.showResults,participant_prompt:!!active?.participantOnly && active.status === "open" && privateEnabled(event),score:{ai:rounds.reduce((n,r)=>n+r.ai_point,0),audience:rounds.reduce((n,r)=>n+r.audience_point,0)},rounds};
 }
 export async function listEvents(username: string) {
@@ -363,7 +365,7 @@ export async function presenterPanelStatus(code:string,key:string) {
   if (!definition) throw new LiveError("Onbekend panel.",404);
   const questions=await getLivePrisma().liveQuestion.findMany({where:{eventId:event.id,panelKey:key,participantOnly:false},orderBy:{position:"asc"}});
   return {event_status:event.status,panel_key:key,title:definition.title,active:event.activePanelKey===key,
-    questions:await Promise.all(questions.map(visibleQuestion))};
+    questions:await Promise.all(questions.map(question => visibleQuestion(question)))};
 }
 export async function presenterPanelTransition(code:string,key:string,action:unknown) {
   if (action!=="open_panel" && action!=="close_panel") throw new LiveError("Onbekende panelactie.");

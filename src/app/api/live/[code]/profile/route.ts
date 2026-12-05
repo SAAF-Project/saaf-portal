@@ -9,5 +9,5 @@ export async function POST(request:NextRequest, context:{params:Promise<{code:st
     return NextResponse.json(await saveProfile(code,guestToken(request,code),(await body(request)).profile),{
       headers:{"Cache-Control":"no-store"},
     });
-  } catch (error) { return errorResponse(error); }
+  } catch (error) { return errorResponse(error, true); }
 }
