@@ -4,7 +4,7 @@ import { api, Chart, Frame, JoinQr, LiveTransportError, type Counts } from "./Sh
 import { profileFields } from "@/lib/live/profile";
 type Answer = string | string[];
 type Question = {
-  id:string; source_code?:string; text:string; type:string; status:string; accepting?:boolean;
+  id:string; source_code?:string; text:string; type:string; status:string; accepting?:boolean; opened_at?:string;
   options:{value:string; label:string; exclusive?:boolean}[]; max_selections?:number|null;
   response_count?:number; counts?:Counts|null;
   correct_answer?:string; ai_answer?:string; answer_source?:string; closed_at?:string; ai_commitment?:string;
@@ -44,6 +44,14 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   const [selections,setSelections] = useState<Record<string,string[]>>({});
   const [expanded,setExpanded] = useState<Record<string,boolean>>({});
   const [profileMessage,setProfileMessage] = useState("");
+  // A new question shifts the cards down. Taps in that instant are ignored so nobody answers a moved button.
+  const tapGuard = useRef(false);
+  const releasedCount = data?.rounds_released?.reduce((sum,round)=>sum+round.questions.length,0) ?? 0;
+  useEffect(() => {
+    tapGuard.current = true;
+    const timer = setTimeout(() => { tapGuard.current = false; }, 700);
+    return () => clearTimeout(timer);
+  }, [releasedCount]);
   const reconcile = useCallback(async (snapshot: Snapshot | null) => {
     const sequence = ++mineSequence.current;
     try {
@@ -128,6 +136,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
     return selections[question.id] ?? (Array.isArray(recorded) ? recorded : []);
   }
   function toggle(question:Question, value:string, exclusive:boolean) {
+    if (tapGuard.current) return;
     const selected = selectedFor(question);
     if (selected.includes(value)) {
       setSelections(previous=>({...previous,[question.id]:selected.filter(item=>item!==value)}));
@@ -140,7 +149,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   }
   async function vote(question:Question, value:Answer) {
     const id = question.id;
-    if (busyId || uncertainRef.current[id]) return;
+    if (busyId || uncertainRef.current[id] || tapGuard.current) return;
     ++mineSequence.current;
     setBusyId(id);setMessage(null);
     try {
@@ -169,6 +178,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
 
   // Phone: a fill-in app. One card per released question, grouped per round; results stay on the big screen.
   function questionCard(question:Question, heading:"h2"|"h3" = "h3") {
+    const ended = data?.event.status === "ended";
     const open = isAccepting(question) && data?.event.status === "live";
     const recorded = confirmed[question.id];
     const checking = !!uncertain[question.id];
@@ -179,7 +189,8 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       <div className="live-question-meta">
         {question.source_code && <span className="live-option-tag">{question.source_code.replace("IM-","")}</span>}
         <span className="live-status">{typeLabel(question.type)}</span>
-        <span className="live-muted">{open ? "Open" : "Closed"}</span>
+        {data?.question?.id === question.id && data.event.status === "live" ? <span className="live-status"><span className="live-dot"/>On the big screen now</span>
+          : !open && <span className="live-muted">Closed</span>}
       </div>
       <Heading id={"q-" + question.id}>{question.text}</Heading>
       {question.type === "multi" ? <div className="live-options">
@@ -195,8 +206,8 @@ export function Audience({code, projector = false}: {code: string; projector?: b
         </button>;
       })}</div>}
       {checking ? <p className="live-note" role="status">We’re checking whether we received your answer.</p>
-        : recorded ? <p className="live-note live-success" role="status">Your answer: {question.options.filter(o => [recorded].flat().includes(o.value)).map(o=>o.label).join(", ")}. {open ? "You can change it at any time." : "This question is closed."}</p>
-        : <p className="live-muted" role="status">{open ? "Not answered yet. You can answer at any time." : "Not answered. This question is closed."}</p>}
+        : recorded ? <p className="live-note live-success" role="status">Your answer: {question.options.filter(o => [recorded].flat().includes(o.value)).map(o=>o.label).join(", ")}. {open ? "You can change it at any time." : ended ? "" : "This question is closed."}</p>
+        : <p className="live-muted" role="status">{open ? "Not answered yet. You can answer at any time." : ended ? "Not answered." : "Not answered. This question is closed."}</p>}
       {message?.id === question.id && <p className="live-note live-error" role="alert">{message.text}</p>}
     </article>;
   }
@@ -204,27 +215,28 @@ export function Audience({code, projector = false}: {code: string; projector?: b
     const rounds = data?.rounds_released ?? [];
     const privateQuestion = data?.participant_prompt ? privateData?.private_question : null;
     const ended = data?.event.status === "ended";
-    const latest = rounds.at(-1)?.key;
+    const latest = rounds[0]?.key;
     return <>
       {privateQuestion && <section aria-label="Question for you">{questionCard(privateQuestion,"h2")}
         {privateData?.private_notice && <p className="live-muted">{privateData.private_notice}</p>}</section>}
       {!rounds.length && !privateQuestion ? <div className="live-empty">
         <h1 className="live-title">{ended ? "Thank you for taking part." : "Waiting for the first questions"}</h1>
-        <p className="live-subtitle">{ended ? "The event has ended." : "Keep this page open. Questions appear here as each session starts, and they stay here so you can answer them later."}</p>
+        <p className="live-subtitle">{ended ? "The event has ended." : "Keep this page open. Each question appears here when it comes up on the big screen, and it stays here so you can answer it later."}</p>
         {data?.event.status === "live" && <p className="live-note live-success">{joined ? "You’re connected." : "Joining…"}</p>}
       </div> : <>
         <h1 className="live-title">{ended ? "Thank you for taking part." : "Your questions"}</h1>
-        <p className="live-subtitle">{ended ? "The event has ended. These are the answers you gave." : "Every session adds a round of questions. Answer them whenever you like and change your answer while a question is open. The results appear on the big screen."}</p>
+        <p className="live-subtitle">{ended ? "The event has ended. These are the answers you gave." : "The newest question is at the top. Answer whenever you like; you can change your answers all day. The results appear on the big screen."}</p>
         {rounds.map(round => {
           const answered = round.questions.filter(question => confirmed[question.id]).length;
-          const todo = round.questions.some(question => isAccepting(question) && !confirmed[question.id]);
-          const isOpen = expanded[round.key] ?? (round.key === latest || (!ended && todo));
+          const todo = ended ? 0 : round.questions.filter(question => isAccepting(question) && !confirmed[question.id]).length;
+          // Only the newest round starts unfolded; earlier rounds show what is still to answer.
+          const isOpen = expanded[round.key] ?? round.key === latest;
           return <section key={round.key} aria-labelledby={"round-" + round.key}>
             <h2 className="live-panel-label" id={"round-" + round.key} style={{margin:"28px 0 0"}}>
               <button type="button" aria-expanded={isOpen} onClick={()=>setExpanded(previous=>({...previous,[round.key]:!isOpen}))}
                 style={{all:"unset",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:12,width:"100%",padding:"6px 0"}}>
                 <span>{round.title}</span>
-                <span className="live-muted">{answered} of {round.questions.length} answered{answered === round.questions.length ? " ✓" : ""} {isOpen ? "▾" : "▸"}</span>
+                <span className="live-muted">{todo ? <strong style={{color:"var(--indigo)"}}>{todo} to answer · </strong> : null}{answered} of {round.questions.length} answered{answered === round.questions.length ? " ✓" : ""} {isOpen ? "▾" : "▸"}</span>
               </button>
             </h2>
             {isOpen && round.questions.map(question => questionCard(question))}

@@ -67,7 +67,7 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
     await vote(event.code,other,id,"C");
     expect((await publicSnapshot(event.code)).question).toMatchObject({response_count:2,counts:null});
     expect((await mine(event.code,token)).answers[0].value).toBe("A");
-    await presenterTransition(event.code,"IM-Q45","close");
+    await expect(presenterTransition(event.code,"IM-Q45","close")).rejects.toThrow("Peilingen blijven open");
     expect((await resultExport(event.code)).questions).toHaveLength(0);
     await presenterTransition(event.code,"IM-Q45","reveal");
     expect((await resultExport(event.code)).questions[0]).toMatchObject({source_code:"IM-Q45",response_count:2});
@@ -132,14 +132,14 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
     expect(after.question).toMatchObject({correct_answer:"A",ai_answer:"B"});
     expect(after.question?.ai_commitment).toBe(commitment(question.id,"B",after.question!.ai_nonce!));
   });
-  it("retries update one vote and closed questions reject late writes",async()=>{
+  it("retries update one vote and a poll cannot be closed",async()=>{
     const {event,question}=await fixture("choice");await administer(event.id,"msacc",{action:"open",question_id:question.id});
     const token=await join(event.code,undefined,"local-test");expect(await join(event.code,token,"local-test")).toBe(token);
     await vote(event.code,token,question.id,"A");await vote(event.code,token,question.id,"A");await vote(event.code,token,question.id,"B");
     expect(await prisma.liveResponse.count({where:{questionId:question.id}})).toBe(1);
     expect((await mine(event.code,token)).answers[0].value).toBe("B");
-    await administer(event.id,"msacc",{action:"close",question_id:question.id});
-    await expect(vote(event.code,token,question.id,"A")).rejects.toThrow("gesloten");
+    await expect(administer(event.id,"msacc",{action:"close",question_id:question.id})).rejects.toThrow("Peilingen blijven open");
+    await vote(event.code,token,question.id,"B");
     await administer(event.id,"msacc",{action:"reveal",question_id:question.id});
     const result=await resultExport(event.code);expect(result.questions[0].response_count).toBe(1);expect(result.questions[0].counts[1].count).toBe(1);
     expect(JSON.stringify(result)).not.toContain(token);expect(JSON.stringify(result)).not.toContain("participant");expect(exportCsv(result)).toContain('"response_count"');
@@ -152,25 +152,54 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
     await administer(event.id,"msacc",{action:"open",question_id:question.id});
     const otherToken=await join(other.event.code,undefined,"test");await expect(vote(event.code,otherToken,question.id,"A")).rejects.toThrow("opnieuw");
   });
-  it("keeps one loose question open at a time, keeps intake after a poll reveal and never reopens",async()=>{
+  it("keeps every released poll answerable, also after the next loose question and after reveal",async()=>{
     const {event,question}=await fixture("choice");const second=await administer(event.id,"msacc",{action:"add_question",question:{...base,type:"choice"}}) as {id:string};
     const token=await join(event.code,undefined,"test");
     await administer(event.id,"msacc",{action:"open",question_id:question.id});
     await administer(event.id,"msacc",{action:"open",question_id:second.id});
-    // Questions without a set: the database allows one open per event, so the next one stops the previous one.
+    // The database allows one question without a set in status open; the earlier poll still takes answers.
     expect((await prisma.liveQuestion.findUniqueOrThrow({where:{id:question.id}})).status).toBe("closed");
-    await expect(vote(event.code,token,question.id,"A")).rejects.toThrow("gesloten");
+    await vote(event.code,token,question.id,"A");
     await vote(event.code,token,second.id,"A");
     await administer(event.id,"msacc",{action:"reveal",question_id:second.id});
     expect((await publicSnapshot(event.code)).question).toMatchObject({status:"revealed",accepting:true});
     await vote(event.code,token,second.id,"B");
     expect((await mine(event.code,token)).answers.find(a=>a.question_id===second.id)?.value).toBe("B");
     await administer(event.id,"msacc",{action:"reveal",question_id:question.id});
-    await expect(vote(event.code,token,question.id,"A")).rejects.toThrow("gesloten");
+    await vote(event.code,token,question.id,"B");
     await expect(administer(event.id,"msacc",{action:"open",question_id:question.id})).rejects.toThrow("één keer");
-    await administer(event.id,"msacc",{action:"close",question_id:second.id});
-    await expect(vote(event.code,token,second.id,"A")).rejects.toThrow("gesloten");
-    expect((await prisma.liveQuestion.findUniqueOrThrow({where:{id:second.id}})).status).toBe("revealed");
+    await expect(administer(event.id,"msacc",{action:"close",question_id:second.id})).rejects.toThrow("Peilingen blijven open");
+  });
+  it("reopens polls that an older version had closed",async()=>{
+    const {event,question}=await fixture("choice");const second=await administer(event.id,"msacc",{action:"add_question",question:{...base,type:"choice"}}) as {id:string};
+    const token=await join(event.code,undefined,"test");
+    const past=new Date(Date.now()-3600_000);
+    await prisma.liveQuestion.update({where:{id:question.id},data:{status:"closed",openedAt:past,closedAt:past}});
+    await prisma.liveQuestion.update({where:{id:second.id},data:{status:"revealed",openedAt:past,closedAt:past,revealedAt:past}});
+    await vote(event.code,token,question.id,"A");
+    await vote(event.code,token,second.id,"B");
+    const rounds=(await publicSnapshot(event.code)).rounds_released ?? [];
+    expect(rounds.flatMap(r=>r.questions).every(q=>q.accepting)).toBe(true);
+    const exported=(await resultExport(event.code)).questions[0];
+    expect(Date.parse(exported.closed_at!)).toBeGreaterThan(past.getTime());
+  });
+  it("empties a rehearsal for a clean run and refuses that for a real event",async()=>{
+    const {event,question}=await fixture("choice");
+    await administer(event.id,"msacc",{action:"start",question_id:question.id});
+    const token=await join(event.code,undefined,"test");await vote(event.code,token,question.id,"A");
+    await expect(administer(event.id,"operator",{action:"reset_rehearsal"})).rejects.toThrow("eigenaar");
+    await administer(event.id,"msacc",{action:"reset_rehearsal"});
+    expect(await prisma.liveResponse.count({where:{questionId:question.id}})).toBe(0);
+    expect(await prisma.liveParticipant.count({where:{eventId:event.id}})).toBe(0);
+    expect(await prisma.liveQuestion.findUniqueOrThrow({where:{id:question.id}})).toMatchObject({status:"draft",openedAt:null,revealedAt:null,closedAt:null});
+    expect(await publicSnapshot(event.code)).toMatchObject({event:{status:"live"},question:null,rounds_released:[]});
+    expect((await mine(event.code,token)).joined).toBe(false);
+    await administer(event.id,"msacc",{action:"end"});
+    await administer(event.id,"msacc",{action:"reset_rehearsal"});
+    expect((await publicSnapshot(event.code)).event.status).toBe("live");
+    const real=await createEvent("msacc",{code:"symposium-"+(++sequence),title:"Echt event"});
+    await administer(real.id,"msacc",{action:"publish"});
+    await expect(administer(real.id,"msacc",{action:"reset_rehearsal"})).rejects.toThrow("oefenbijeenkomst");
   });
   it("stops quiz intake at reveal so the score cannot change",async()=>{
     const {event,question}=await fixture();
@@ -278,18 +307,55 @@ describe("Panel intake independent of display cues",()=>{
     await vote(event.code,token,q("Q34").id,"B");
     await presenterPanelTransition(event.code,"technology-panel","open_panel");
     expect(await presenterPanelStatus(event.code,"technology-panel")).toMatchObject({active:true});
-    await administer(event.id,"operator",{action:"close",question_id:q("Q34").id});
-    expect(await presenterStatus(event.code,"IM-Q34")).toMatchObject({status:"closed",accepting:false});
-    await expect(vote(event.code,token,q("Q34").id,"A")).rejects.toThrow("gesloten");
-    await presenterPanelTransition(event.code,"technology-panel","open_panel");
-    expect((await presenterStatus(event.code,"IM-Q34")).status).toBe("closed");
+    await expect(administer(event.id,"operator",{action:"close",question_id:q("Q34").id})).rejects.toThrow("Peilingen blijven open");
+    await expect(presenterTransition(event.code,"IM-Q34","close")).rejects.toThrow("Peilingen blijven open");
+    expect(await presenterStatus(event.code,"IM-Q34")).toMatchObject({status:"open",accepting:true});
+    await vote(event.code,token,q("Q34").id,"A");
     expect((await resultExport(event.code)).questions.map(q=>q.source_code)).toEqual(["IM-Q31"]);
     await presenterPanelTransition(event.code,"accountancy","open_panel");
     await presenterTransition(event.code,"IM-Q34","present");
     expect(await publicSnapshot(event.code)).toMatchObject({question:{source_code:"IM-Q34"},panel:{key:"technology-panel"},display_results:false});
     await presenterTransition(event.code,"IM-Q31","show");
     expect(await publicSnapshot(event.code)).toMatchObject({question:{source_code:"IM-Q31"},display_results:true});
-    await presenterTransition(event.code,"IM-Q34","close");
+  });
+  it("starts one question at a time: the phone gets it and the screen shows the live result",async()=>{
+    const {event,q}=await panelFixture();
+    const token=await join(event.code,undefined,"panel-test");
+    await expect(vote(event.code,token,q("Q07").id,"A")).rejects.toThrow();
+    const first=await presenterTransition(event.code,"IM-Q07","start");
+    expect(first).toMatchObject({status:"revealed",accepting:true,active:true,display_results:true,panel_key:"regulators",
+      question:{source_code:"IM-Q07",response_count:0,accepting:true}});
+    expect(first.question?.counts?.every(c=>c.count===0)).toBe(true);
+    // Only the started question is released; the rest of the set stays a draft.
+    expect((await presenterStatus(event.code,"IM-Q08")).status).toBe("draft");
+    await expect(vote(event.code,token,q("Q08").id,"A")).rejects.toThrow("gesloten");
+    expect((await publicSnapshot(event.code)).rounds_released?.map(r=>[r.key,r.questions.map(x=>x.source_code)])).toEqual([["regulators",["IM-Q07"]]]);
+    await vote(event.code,token,q("Q07").id,"A");
+    await new Promise(resolve=>setTimeout(resolve,5));
+    await presenterTransition(event.code,"IM-Q08","start");
+    await new Promise(resolve=>setTimeout(resolve,5));
+    await presenterTransition(event.code,"IM-Q14","start");
+    const snapshot=await publicSnapshot(event.code);
+    expect(snapshot).toMatchObject({question:{source_code:"IM-Q14"},display_results:true});
+    // Newest first: newest round on top, newest question on top within a round.
+    expect(snapshot.rounds_released?.map(r=>[r.key,r.questions.map(x=>x.source_code)])).toEqual([["academia",["IM-Q14"]],["regulators",["IM-Q08","IM-Q07"]]]);
+    expect(JSON.stringify(snapshot.rounds_released)).not.toContain("counts");
+    // Going back in the running order shows the earlier question again and keeps its answers.
+    const again=await presenterTransition(event.code,"IM-Q07","start");
+    expect(again).toMatchObject({status:"revealed",accepting:true,active:true,question:{response_count:1}});
+    expect(again.question?.opened_at).toBe(first.question?.opened_at);
+    await vote(event.code,token,q("Q07").id,"B");
+    expect((await presenterStatus(event.code,"IM-Q07")).question).toMatchObject({response_count:1});
+    expect((await resultExport(event.code)).questions.map(x=>x.source_code)).toEqual(["IM-Q07","IM-Q08","IM-Q14"]);
+    await expect(presenterTransition(event.code,"IM-Q06","start")).rejects.toThrow("openbare peilingen");
+    await expect(presenterTransition(event.code,"IM-Q99","start")).rejects.toThrow("niet in de gekoppelde");
+    // The welcome set can still go to the phones in one cue, without showing a question.
+    await presenterPanelTransition(event.code,"arrival","open_panel");
+    expect(await publicSnapshot(event.code)).toMatchObject({question:null,panel:{key:"arrival"}});
+    expect((await publicSnapshot(event.code)).rounds_released?.[0]).toMatchObject({key:"arrival",questions:[{source_code:"IM-R01"},{source_code:"IM-R02"},{source_code:"IM-R03"}]});
+    await administer(event.id,"msacc",{action:"end"});
+    await expect(presenterTransition(event.code,"IM-Q09","start")).rejects.toThrow("niet live");
+    await expect(vote(event.code,token,q("Q07").id,"A")).rejects.toThrow("gesloten");
   });
   it("keeps private fields out, preserves grouping on copies and refuses incomplete sets",async()=>{
     const {event,q}=await panelFixture();
