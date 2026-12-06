@@ -33,7 +33,9 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   const [message, setMessage] = useState<{id?:string; text:string}|null>(null);
   const [confirmed, setConfirmed] = useState<Record<string, Answer>>({});
   const [joined, setJoined] = useState(false);
-  const [busyId, setBusyId] = useState<string|null>(null);
+  // Busy is kept per question: while one answer is on its way, every other question stays answerable.
+  const [busy, setBusy] = useState<Record<string, true>>({});
+  const busyRef = useRef<Record<string, true>>({});
   const [uncertain, setUncertain] = useState<Record<string, Answer>>({});
   const uncertainRef = useRef<Record<string, Answer>>({});
   const latestSnapshot = useRef<Snapshot | null>(null);
@@ -44,8 +46,17 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   const [selections,setSelections] = useState<Record<string,string[]>>({});
   const [expanded,setExpanded] = useState<Record<string,boolean>>({});
   const [profileMessage,setProfileMessage] = useState("");
-  // A new question shifts the cards down. Taps in that instant are ignored so nobody answers a moved button.
+  // A new question shifts the cards down. A tap in that instant is not sent, so nobody answers a moved button;
+  // the card says so, because a tap that disappears without a word reads as a saved answer.
+  // The note stays on that card until its next tap goes through.
   const tapGuard = useRef(false);
+  const [moved, setMoved] = useState<Record<string, true>>({});
+  const markMoved = (id:string, on:boolean) => setMoved(previous => {
+    if (!!previous[id] === on) return previous;
+    const next = {...previous};
+    if (on) next[id] = true; else delete next[id];
+    return next;
+  });
   const releasedCount = data?.rounds_released?.reduce((sum,round)=>sum+round.questions.length,0) ?? 0;
   useEffect(() => {
     tapGuard.current = true;
@@ -136,7 +147,8 @@ export function Audience({code, projector = false}: {code: string; projector?: b
     return selections[question.id] ?? (Array.isArray(recorded) ? recorded : []);
   }
   function toggle(question:Question, value:string, exclusive:boolean) {
-    if (tapGuard.current) return;
+    if (tapGuard.current) { markMoved(question.id, true); return; }
+    markMoved(question.id, false);
     const selected = selectedFor(question);
     if (selected.includes(value)) {
       setSelections(previous=>({...previous,[question.id]:selected.filter(item=>item!==value)}));
@@ -149,9 +161,15 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   }
   async function vote(question:Question, value:Answer) {
     const id = question.id;
-    if (busyId || uncertainRef.current[id] || tapGuard.current) return;
+    if (busyRef.current[id] || uncertainRef.current[id]) return;
+    if (tapGuard.current) { markMoved(id, true); return; }
+    markMoved(id, false);
     ++mineSequence.current;
-    setBusyId(id);setMessage(null);
+    busyRef.current = {...busyRef.current, [id]: true};
+    setBusy(busyRef.current);setMessage(null);
+    // A round someone answers in stays unfolded, also once its last question is answered or a newer round arrives.
+    const roundKey = latestSnapshot.current?.rounds_released?.find(round => round.questions.some(item => item.id === id))?.key;
+    if (roundKey) setExpanded(previous => previous[roundKey] === undefined ? {...previous, [roundKey]: true} : previous);
     try {
       const result = await api<{value:Answer}>("/api/live/"+code+"/vote",{question_id:id,value});
       ++mineSequence.current;
@@ -164,7 +182,11 @@ export function Audience({code, projector = false}: {code: string; projector?: b
         setMessage({id,text:"We haven’t received confirmation yet. We’re checking whether your answer was saved."});
       } else setMessage({id,text:err instanceof Error ? err.message : "We couldn’t confirm your answer."});
       await reconcile(latestSnapshot.current);
-    } finally {setBusyId(null);void refresh();}
+    } finally {
+      const rest = {...busyRef.current}; delete rest[id];
+      busyRef.current = rest; setBusy(rest);
+      void refresh();
+    }
   }
   async function saveProfile(event:React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -182,7 +204,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
     const open = isAccepting(question) && data?.event.status === "live";
     const recorded = confirmed[question.id];
     const checking = !!uncertain[question.id];
-    const disabled = !open || !joined || !!busyId || checking;
+    const disabled = !open || !joined || !!busy[question.id] || checking;
     const selected = selectedFor(question);
     const Heading = heading;
     return <article key={question.id} className="live-card" aria-labelledby={"q-" + question.id}>
@@ -208,6 +230,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       {checking ? <p className="live-note" role="status">We’re checking whether we received your answer.</p>
         : recorded ? <p className="live-note live-success" role="status">Your answer: {question.options.filter(o => [recorded].flat().includes(o.value)).map(o=>o.label).join(", ")}. {open ? "You can change it at any time." : ended ? "" : "This question is closed."}</p>
         : <p className="live-muted" role="status">{open ? "Not answered yet. You can answer at any time." : ended ? "Not answered." : "Not answered. This question is closed."}</p>}
+      {moved[question.id] && <p className="live-note" role="alert">A new question just appeared and moved this one. Tap your answer again.</p>}
       {message?.id === question.id && <p className="live-note live-error" role="alert">{message.text}</p>}
     </article>;
   }
@@ -229,8 +252,9 @@ export function Audience({code, projector = false}: {code: string; projector?: b
         {rounds.map(round => {
           const answered = round.questions.filter(question => confirmed[question.id]).length;
           const todo = ended ? 0 : round.questions.filter(question => isAccepting(question) && !confirmed[question.id]).length;
-          // Only the newest round starts unfolded; earlier rounds show what is still to answer.
-          const isOpen = expanded[round.key] ?? round.key === latest;
+          // The newest round and every round with a question still to answer start unfolded, so a started
+          // question never folds away before it is answered. Fully answered earlier rounds start folded.
+          const isOpen = expanded[round.key] ?? (round.key === latest || (joined && todo > 0));
           return <section key={round.key} aria-labelledby={"round-" + round.key}>
             <h2 className="live-panel-label" id={"round-" + round.key} style={{margin:"28px 0 0"}}>
               <button type="button" aria-expanded={isOpen} onClick={()=>setExpanded(previous=>({...previous,[round.key]:!isOpen}))}

@@ -83,7 +83,7 @@ De module schrijft geen productiegegevens en maakt geen clouduploads vanuit deze
 
 ## SAAF Presenter · 8 december
 
-De telefoon is een invul-app. Een vraag verschijnt daar pas als de regie haar start, en blijft dan staan: de nieuwste vraag bovenaan, eerdere vragen per vragenronde, met het eigen antwoord erbij. Deelnemers kunnen elke vraag de hele dag invullen of wijzigen. De telefoon toont geen uitslagen. Die staan alleen op het zaalscherm. Q34 is reserve.
+De telefoon is een invul-app. Een vraag verschijnt daar pas als de regie haar start, en blijft dan staan: de nieuwste vraag bovenaan, eerdere vragen per vragenronde, met het eigen antwoord erbij. Deelnemers kunnen elke vraag de hele dag invullen of wijzigen. De telefoon toont geen uitslagen. Die staan alleen op het zaalscherm. Q34 is reserve. Een ronde waarin nog iets te beantwoorden is blijft uitgeklapt; alleen een eerder volledig beantwoorde ronde staat na herladen ingeklapt. Elke vraag verstuurt haar antwoord los van de andere, dus tijdens het versturen blijven de overige vragen te beantwoorden. Komt er net een vraag bij, dan verschuiven de kaarten: een tik in de eerste 0,7 seconde wordt niet verstuurd en de kaart meldt dat ("Tap your answer again"), zodat geen tik ongemerkt verdwijnt.
 
 ### Regie-API (`/api/live/<code>/presenter`, Bearer-regietoken)
 
