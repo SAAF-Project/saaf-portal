@@ -4,14 +4,16 @@ import { api, Chart, Frame, JoinQr, LiveTransportError, type Counts } from "./Sh
 import { profileFields } from "@/lib/live/profile";
 type Answer = string | string[];
 type Question = {
-  id:string; source_code?:string; text:string; type:string; status:string;
+  id:string; source_code?:string; text:string; type:string; status:string; accepting?:boolean;
   options:{value:string; label:string; exclusive?:boolean}[]; max_selections?:number|null;
   response_count?:number; counts?:Counts|null;
   correct_answer?:string; ai_answer?:string; answer_source?:string; closed_at?:string; ai_commitment?:string;
 };
+type Round = {key:string; title:string; questions:Question[]};
 type Snapshot = {
   event: {title:string; code:string; sponsor:string; status:string};
   question:Question|null; panel?:{key:string;title:string;questions:Question[]}|null; participant_prompt?:boolean;
+  rounds_released?:Round[];
   display_results?:boolean; score:{ai:number; audience:number}; rounds:unknown[];
 };
 type Mine = {
@@ -22,13 +24,16 @@ function sameAnswer(first:Answer|undefined, second:Answer|undefined) {
   if (Array.isArray(first) && Array.isArray(second)) return [...first].sort().join(",") === [...second].sort().join(",");
   return first === second;
 }
+// Older servers have no accepting flag: there only an open question takes answers.
+const isAccepting = (question:Question) => question.accepting ?? question.status === "open";
+const typeLabel = (type:string) => type === "quiz" ? "AI vs the audience" : type === "scale" ? "Choose one number" : type === "multi" ? "Choose one or more" : "Choose one answer";
 export function Audience({code, projector = false}: {code: string; projector?: boolean}) {
   const [data, setData] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<{id?:string; text:string}|null>(null);
   const [confirmed, setConfirmed] = useState<Record<string, Answer>>({});
   const [joined, setJoined] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState<string|null>(null);
   const [uncertain, setUncertain] = useState<Record<string, Answer>>({});
   const uncertainRef = useRef<Record<string, Answer>>({});
   const latestSnapshot = useRef<Snapshot | null>(null);
@@ -36,8 +41,8 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   const connecting = useRef(false);
   const etag = useRef("");
   const [privateData,setPrivateData] = useState<Mine|null>(null);
-  const [selectedQuestionId,setSelectedQuestionId] = useState<string|null>(null);
-  const [selections,setSelections] = useState<{id:string; values:string[]}|null>(null);
+  const [selections,setSelections] = useState<Record<string,string[]>>({});
+  const [expanded,setExpanded] = useState<Record<string,boolean>>({});
   const [profileMessage,setProfileMessage] = useState("");
   const reconcile = useCallback(async (snapshot: Snapshot | null) => {
     const sequence = ++mineSequence.current;
@@ -52,18 +57,17 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       setConfirmed(answers);
       const pending = {...uncertainRef.current};
       const wasUncertain = Object.keys(pending).length > 0;
+      const released = snapshot?.rounds_released?.flatMap(round => round.questions) ?? [];
       for (const [questionId, intended] of Object.entries(pending)) {
-        const active = mine.private_question?.id === questionId ? mine.private_question : snapshot?.panel?.questions.find(question=>question.id===questionId) ?? snapshot?.question;
+        const question = mine.private_question?.id === questionId ? mine.private_question : released.find(item => item.id === questionId);
         // While a vote might still be in flight, an old server value does not
-        // prove rejection. Closure/advancing is authoritative: writes are locked.
-        const closed = snapshot?.event.status === "ended" ||
-          (!active && snapshot && !snapshot.participant_prompt) ||
-          (active && (active.id !== questionId || active.status !== "open"));
-        if (sameAnswer(answers[questionId],intended) || closed) delete pending[questionId];
+        // prove rejection. A stopped intake is authoritative: writes are locked.
+        const stopped = snapshot?.event.status === "ended" || !question || !isAccepting(question);
+        if (sameAnswer(answers[questionId],intended) || stopped) delete pending[questionId];
       }
       uncertainRef.current = pending;
       setUncertain(pending);
-      if (wasUncertain && !Object.keys(pending).length) setMessage("We rechecked your response with the server.");
+      if (wasUncertain && !Object.keys(pending).length) setMessage({text:"We rechecked your responses with the server."});
       return true;
     } catch { return false; }
   }, [code]);
@@ -110,49 +114,48 @@ export function Audience({code, projector = false}: {code: string; projector?: b
     try {
       await api("/api/live/" + code + "/join", {});
       await reconcile(latestSnapshot.current);
-      if (!Object.keys(uncertainRef.current).length) setMessage("");
-    } catch (err) { setMessage(err instanceof Error && !(err instanceof LiveTransportError) ? err.message : "Couldn’t join. Try again."); }
+      if (!Object.keys(uncertainRef.current).length) setMessage(null);
+    } catch (err) { setMessage({text:err instanceof Error && !(err instanceof LiveTransportError) ? err.message : "Couldn’t join. Try again."}); }
     finally { connecting.current = false; }
   }, [code, reconcile]);
   useEffect(() => { if (!projector && data?.event.status === "live" && !joined) void connect(); }, [projector, data?.event.status, joined, connect]);
   useEffect(() => {
     if (!projector && joined) void reconcile(latestSnapshot.current);
-  }, [data?.question?.id, data?.question?.status, data?.event.status, data?.participant_prompt, projector, joined, reconcile]);
-  const panel = data?.panel;
-  const q = projector ? data?.question : panel?.questions.length
-    ? panel.questions.find(question=>question.id===selectedQuestionId) ?? panel.questions[0]
-    : data?.question ?? (data?.participant_prompt ? privateData?.private_question : null);
-  const showResults = !projector || data?.display_results !== false;
-  const recorded = q ? confirmed[q.id] : undefined;
-  const selected = q && selections?.id === q.id ? selections.values : Array.isArray(recorded) ? recorded : [];
-  function toggle(value:string, exclusive:boolean) {
-    if (!q) return;
+  }, [data?.event.status, data?.participant_prompt, projector, joined, reconcile]);
+
+  function selectedFor(question:Question) {
+    const recorded = confirmed[question.id];
+    return selections[question.id] ?? (Array.isArray(recorded) ? recorded : []);
+  }
+  function toggle(question:Question, value:string, exclusive:boolean) {
+    const selected = selectedFor(question);
     if (selected.includes(value)) {
-      setSelections({id:q.id,values:selected.filter(item=>item!==value)});
+      setSelections(previous=>({...previous,[question.id]:selected.filter(item=>item!==value)}));
     } else if (exclusive) {
-      setSelections({id:q.id,values:[value]});
+      setSelections(previous=>({...previous,[question.id]:[value]}));
     } else {
-      const current = selected.filter(item=>!q.options.find(option=>option.value===item)?.exclusive);
-      if (current.length < (q.max_selections ?? q.options.length)) setSelections({id:q.id,values:[...current,value]});
+      const current = selected.filter(item=>!question.options.find(option=>option.value===item)?.exclusive);
+      if (current.length < (question.max_selections ?? question.options.length)) setSelections(previous=>({...previous,[question.id]:[...current,value]}));
     }
   }
-  async function vote(value:Answer) {
-    if (!q || busy || uncertainRef.current[q.id]) return;
-    const id = q.id;
+  async function vote(question:Question, value:Answer) {
+    const id = question.id;
+    if (busyId || uncertainRef.current[id]) return;
     ++mineSequence.current;
-    setBusy(true);setMessage("");
+    setBusyId(id);setMessage(null);
     try {
       const result = await api<{value:Answer}>("/api/live/"+code+"/vote",{question_id:id,value});
       ++mineSequence.current;
       setConfirmed(previous=>({...previous,[id]:result.value}));
+      setSelections(previous=>{const next={...previous}; delete next[id]; return next;});
     } catch (err) {
       if (err instanceof LiveTransportError) {
         uncertainRef.current={...uncertainRef.current,[id]:value};
         setUncertain(uncertainRef.current);
-        setMessage("We haven’t received confirmation yet. We’re checking whether your answer was saved.");
-      } else setMessage(err instanceof Error ? err.message : "We couldn’t confirm your answer.");
+        setMessage({id,text:"We haven’t received confirmation yet. We’re checking whether your answer was saved."});
+      } else setMessage({id,text:err instanceof Error ? err.message : "We couldn’t confirm your answer."});
       await reconcile(latestSnapshot.current);
-    } finally {setBusy(false);void refresh();}
+    } finally {setBusyId(null);void refresh();}
   }
   async function saveProfile(event:React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -163,38 +166,74 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       await reconcile(latestSnapshot.current);
     } catch (err) {setProfileMessage(err instanceof Error && !(err instanceof LiveTransportError) ? err.message : "We couldn’t confirm that your profile was saved.");}
   }
-  return <Frame sponsor={data?.event.sponsor} projector={projector}>
-    <div className="live-eyebrow">{data?.event.title || "Connecting to the event"}</div>
-    {error && <p role="alert" className="live-note live-error">{error} <button className="live-button secondary" onClick={refresh}>Try again</button></p>}
-    <div className={projector ? "live-grid" : ""}><section>
-      {!projector && panel && <section className="live-card" aria-label="Questions for this session">
-        <h2>{panel.title}</h2><p>Choose the best answer to each question. You can change your answer while voting is open.</p>
-        <nav className="live-panel-nav" aria-label="Choose a question">{panel.questions.map(question=><button key={question.id}
-          className={"live-button " + (q?.id===question.id ? "" : "secondary")}
-          aria-current={q?.id===question.id ? "step" : undefined}
-          onClick={()=>{setSelectedQuestionId(question.id);setMessage("");}}
-        >{question.source_code?.replace("IM-","") ?? "Question"}{confirmed[question.id] ? " ✓" : ""}{question.status!=="open" ? " · closed" : ""}</button>)}</nav>
-        <p className="live-muted">{panel.questions.filter(question=>confirmed[question.id]).length} of {panel.questions.length} responses confirmed. The presenter reveals the results one question at a time.</p>
-      </section>}
-      {!q ? <div className="live-empty">{projector && panel ? <><h1 className="live-title">{panel.title}</h1><p className="live-subtitle">Answer the questions on your phone.</p><div className="live-options">{panel.questions.map(question=><div key={question.id} className="live-option"><span className="live-option-tag">{question.source_code?.replace("IM-","")}</span>{question.text}</div>)}</div></> : <><h1 className="live-title">{data?.event.status === "ended" ? "Thank you for taking part." : "Waiting for the first question"}</h1><p className="live-subtitle">{data?.event.status === "ended" ? "The event has ended." : "Keep this page open. Questions appear here when the presenter opens voting."}</p>{!projector && data?.event.status === "live" && <p className="live-note live-success">{joined ? "You’re connected." : "Joining…"}</p>}</>}</div> : <>
-        <div className="live-question-meta"><span className="live-status">{q.type === "quiz" ? "AI vs the audience" : q.type === "scale" ? "Poll · choose one number" : q.type === "choice" ? "Poll · choose one answer" : "Poll"}</span>{q.status === "revealed" && showResults && q.response_count !== undefined && <span className="live-count">{q.response_count} {q.response_count === 1 ? "response" : "responses"}</span>}<span className="live-muted">{q.status === "open" ? "Voting open" : q.status === "closed" ? "Voting closed" : showResults ? "Results" : "Question"}</span></div>
-        <h1 className="live-title">{q.text}</h1>
-        {q.counts && showResults ? <Chart counts={q.counts} total={q.response_count ?? 0} correct={q.correct_answer} multiple={q.type==="multi"}/> : projector ? <div className="live-options">{q.options.map(o => <div className="live-option" key={o.value}><span className="live-option-tag">{o.value}</span>{o.label}</div>)}</div> : q.type === "multi" ? <div className="live-options">
-          <p>Choose up to {q.max_selections ?? q.options.length} options.</p>
-          {q.options.map(o=><button key={o.value} className="live-option" aria-pressed={selected.includes(o.value)}
-            disabled={q.status!=="open" || !joined || busy || !!uncertain[q.id]} onClick={()=>toggle(o.value,!!o.exclusive)}>{o.label}</button>)}
-          <button className="live-button" disabled={!selected.length || busy || !joined || q.status!=="open" || !!uncertain[q.id]}
-            onClick={()=>vote(selected)}>Confirm selection</button>
-        </div> : <div className="live-options">{q.options.map(o => <button className="live-option" key={o.value} aria-pressed={!uncertain[q.id] && confirmed[q.id] === o.value} disabled={q.status !== "open" || !joined || busy || !!uncertain[q.id]} onClick={() => vote(o.value)}><span className="live-option-tag">{o.value}</span><span>{o.label}</span>{!uncertain[q.id] && confirmed[q.id] === o.value && <span style={{marginLeft:"auto"}} aria-label="Confirmed">✓</span>}</button>)}</div>}
-        {!projector && uncertain[q.id] ? <p className="live-note" role="status">We’re checking whether we received your answer.</p> : !projector && confirmed[q.id] && <p className="live-note live-success" role="status">Answer confirmed: {q.options.filter(o => [confirmed[q.id]].flat().includes(o.value)).map(o=>o.label).join(", ")}. {q.status === "open" ? "You can change your answer while voting is open." : "Voting is closed."}</p>}
-        {q.status === "closed" && <p className="live-note">Responses are saved. The presenter will reveal the results.</p>}
-        {q.ai_commitment && q.status !== "revealed" && <p className="live-muted">The AI submitted its answer in advance. It will appear when the presenter reveals the results.</p>}
-        {q.ai_answer && showResults && <p className="live-note">AI chose: <strong>{q.options.find(o => o.value === q.ai_answer)?.label}</strong></p>}
-        {q.answer_source && showResults && <p className="live-source">Explanation: {q.answer_source}</p>}
+
+  // Phone: a fill-in app. One card per released question, grouped per round; results stay on the big screen.
+  function questionCard(question:Question, heading:"h2"|"h3" = "h3") {
+    const open = isAccepting(question) && data?.event.status === "live";
+    const recorded = confirmed[question.id];
+    const checking = !!uncertain[question.id];
+    const disabled = !open || !joined || !!busyId || checking;
+    const selected = selectedFor(question);
+    const Heading = heading;
+    return <article key={question.id} className="live-card" aria-labelledby={"q-" + question.id}>
+      <div className="live-question-meta">
+        {question.source_code && <span className="live-option-tag">{question.source_code.replace("IM-","")}</span>}
+        <span className="live-status">{typeLabel(question.type)}</span>
+        <span className="live-muted">{open ? "Open" : "Closed"}</span>
+      </div>
+      <Heading id={"q-" + question.id}>{question.text}</Heading>
+      {question.type === "multi" ? <div className="live-options">
+        <p className="live-muted">Choose up to {question.max_selections ?? question.options.length} options.</p>
+        {question.options.map(o=><button key={o.value} className="live-option" aria-pressed={selected.includes(o.value)}
+          disabled={disabled} onClick={()=>toggle(question,o.value,!!o.exclusive)}>{o.label}</button>)}
+        {open && <button className="live-button" disabled={!selected.length || disabled || sameAnswer(selected, recorded)}
+          onClick={()=>vote(question,selected)}>{recorded ? "Update selection" : "Confirm selection"}</button>}
+      </div> : <div className="live-options">{question.options.map(o => {
+        const chosen = !checking && recorded === o.value;
+        return <button className="live-option" key={o.value} aria-pressed={chosen} disabled={disabled} onClick={() => vote(question,o.value)}>
+          <span className="live-option-tag">{o.value}</span><span>{o.label}</span>{chosen && <span style={{marginLeft:"auto"}} aria-label="Your answer">✓</span>}
+        </button>;
+      })}</div>}
+      {checking ? <p className="live-note" role="status">We’re checking whether we received your answer.</p>
+        : recorded ? <p className="live-note live-success" role="status">Your answer: {question.options.filter(o => [recorded].flat().includes(o.value)).map(o=>o.label).join(", ")}. {open ? "You can change it at any time." : "This question is closed."}</p>
+        : <p className="live-muted" role="status">{open ? "Not answered yet. You can answer at any time." : "Not answered. This question is closed."}</p>}
+      {message?.id === question.id && <p className="live-note live-error" role="alert">{message.text}</p>}
+    </article>;
+  }
+  function phone() {
+    const rounds = data?.rounds_released ?? [];
+    const privateQuestion = data?.participant_prompt ? privateData?.private_question : null;
+    const ended = data?.event.status === "ended";
+    const latest = rounds.at(-1)?.key;
+    return <>
+      {privateQuestion && <section aria-label="Question for you">{questionCard(privateQuestion,"h2")}
+        {privateData?.private_notice && <p className="live-muted">{privateData.private_notice}</p>}</section>}
+      {!rounds.length && !privateQuestion ? <div className="live-empty">
+        <h1 className="live-title">{ended ? "Thank you for taking part." : "Waiting for the first questions"}</h1>
+        <p className="live-subtitle">{ended ? "The event has ended." : "Keep this page open. Questions appear here as each session starts, and they stay here so you can answer them later."}</p>
+        {data?.event.status === "live" && <p className="live-note live-success">{joined ? "You’re connected." : "Joining…"}</p>}
+      </div> : <>
+        <h1 className="live-title">{ended ? "Thank you for taking part." : "Your questions"}</h1>
+        <p className="live-subtitle">{ended ? "The event has ended. These are the answers you gave." : "Every session adds a round of questions. Answer them whenever you like and change your answer while a question is open. The results appear on the big screen."}</p>
+        {rounds.map(round => {
+          const answered = round.questions.filter(question => confirmed[question.id]).length;
+          const todo = round.questions.some(question => isAccepting(question) && !confirmed[question.id]);
+          const isOpen = expanded[round.key] ?? (round.key === latest || (!ended && todo));
+          return <section key={round.key} aria-labelledby={"round-" + round.key}>
+            <h2 className="live-panel-label" id={"round-" + round.key} style={{margin:"28px 0 0"}}>
+              <button type="button" aria-expanded={isOpen} onClick={()=>setExpanded(previous=>({...previous,[round.key]:!isOpen}))}
+                style={{all:"unset",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"baseline",gap:12,width:"100%",padding:"6px 0"}}>
+                <span>{round.title}</span>
+                <span className="live-muted">{answered} of {round.questions.length} answered{answered === round.questions.length ? " ✓" : ""} {isOpen ? "▾" : "▸"}</span>
+              </button>
+            </h2>
+            {isOpen && round.questions.map(question => questionCard(question))}
+          </section>;
+        })}
       </>}
-      {message && <p className="live-note live-error" role="alert">{message}</p>}
-      {!projector && data?.event.status === "live" && !joined && <button className="live-button" onClick={connect}>Reconnect</button>}
-      {!projector && privateData?.profile_enabled && <details className="live-card">
+      {message && !message.id && <p className="live-note live-error" role="alert">{message.text}</p>}
+      {data?.event.status === "live" && !joined && <button className="live-button" onClick={connect}>Reconnect</button>}
+      {privateData?.profile_enabled && <details className="live-card">
         <summary>{privateData.profile_saved ? "Profile saved" : "Complete your profile (optional)"}</summary>
         <p>{privateData.private_notice}</p>
         <form noValidate onSubmit={saveProfile}>
@@ -206,8 +245,28 @@ export function Audience({code, projector = false}: {code: string; projector?: b
         </form>
         {profileMessage && <p role="status">{profileMessage}</p>}
       </details>}
-      {!projector && q && data?.participant_prompt && privateData?.private_notice && <p className="live-muted">{privateData.private_notice}</p>}
-      {!projector && !privateData?.profile_enabled && <p className="live-muted" style={{marginTop:28}}>Use the same browser throughout the event. A guest cookie links your answers to this browser. You can take part without giving your name or email.</p>}
-    </section>{projector && <aside><JoinQr code={code}/>{!!data?.rounds.length && <div className="live-score"><div><div className="live-eyebrow">Audience</div><div className="live-kpi">{data?.score.audience || 0}</div></div><div><div className="live-eyebrow">AI</div><div className="live-kpi">{data?.score.ai || 0}</div></div></div>}</aside>}</div>
+      {!privateData?.profile_enabled && <p className="live-muted" style={{marginTop:28}}>Use the same browser throughout the event. A guest cookie links your answers to this browser. You can take part without giving your name or email.</p>}
+    </>;
+  }
+
+  // Projector: unchanged. It follows the presenter's active question or panel and shows results.
+  const panel = data?.panel;
+  const q = data?.question;
+  const showResults = data?.display_results !== false;
+  return <Frame sponsor={data?.event.sponsor} projector={projector}>
+    <div className="live-eyebrow">{data?.event.title || "Connecting to the event"}</div>
+    {error && <p role="alert" className="live-note live-error">{error} <button className="live-button secondary" onClick={refresh}>Try again</button></p>}
+    {!projector ? <section>{phone()}</section> : <div className="live-grid"><section>
+      {!q ? <div className="live-empty">{panel ? <><h1 className="live-title">{panel.title}</h1><p className="live-subtitle">Answer the questions on your phone.</p><div className="live-options">{panel.questions.map(question=><div key={question.id} className="live-option"><span className="live-option-tag">{question.source_code?.replace("IM-","")}</span>{question.text}</div>)}</div></> : <><h1 className="live-title">{data?.event.status === "ended" ? "Thank you for taking part." : "Waiting for the first question"}</h1><p className="live-subtitle">{data?.event.status === "ended" ? "The event has ended." : "Keep this page open. Questions appear here when the presenter opens voting."}</p></>}</div> : <>
+        <div className="live-question-meta"><span className="live-status">{q.type === "quiz" ? "AI vs the audience" : q.type === "scale" ? "Poll · choose one number" : q.type === "choice" ? "Poll · choose one answer" : "Poll"}</span>{q.status === "revealed" && showResults && q.response_count !== undefined && <span className="live-count">{q.response_count} {q.response_count === 1 ? "response" : "responses"}</span>}<span className="live-muted">{q.status === "open" ? "Voting open" : q.status === "closed" ? "Voting closed" : showResults ? "Results" : "Question"}</span></div>
+        <h1 className="live-title">{q.text}</h1>
+        {q.counts && showResults ? <Chart counts={q.counts} total={q.response_count ?? 0} correct={q.correct_answer} multiple={q.type==="multi"}/> : <div className="live-options">{q.options.map(o => <div className="live-option" key={o.value}><span className="live-option-tag">{o.value}</span>{o.label}</div>)}</div>}
+        {q.status === "closed" && <p className="live-note">Responses are saved. The presenter will reveal the results.</p>}
+        {q.ai_commitment && q.status !== "revealed" && <p className="live-muted">The AI submitted its answer in advance. It will appear when the presenter reveals the results.</p>}
+        {q.ai_answer && showResults && <p className="live-note">AI chose: <strong>{q.options.find(o => o.value === q.ai_answer)?.label}</strong></p>}
+        {q.answer_source && showResults && <p className="live-source">Explanation: {q.answer_source}</p>}
+      </>}
+      {message && <p className="live-note live-error" role="alert">{message.text}</p>}
+    </section><aside><JoinQr code={code}/>{!!data?.rounds.length && <div className="live-score"><div><div className="live-eyebrow">Audience</div><div className="live-kpi">{data?.score.audience || 0}</div></div><div><div className="live-eyebrow">AI</div><div className="live-kpi">{data?.score.ai || 0}</div></div></div>}</aside></div>}
   </Frame>;
 }

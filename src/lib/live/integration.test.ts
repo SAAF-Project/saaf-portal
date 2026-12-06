@@ -152,14 +152,34 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
     await administer(event.id,"msacc",{action:"open",question_id:question.id});
     const otherToken=await join(other.event.code,undefined,"test");await expect(vote(event.code,otherToken,question.id,"A")).rejects.toThrow("opnieuw");
   });
-  it("prevents a second open question, unsafe reveal and reopening",async()=>{
+  it("keeps one loose question open at a time, keeps intake after a poll reveal and never reopens",async()=>{
     const {event,question}=await fixture("choice");const second=await administer(event.id,"msacc",{action:"add_question",question:{...base,type:"choice"}}) as {id:string};
+    const token=await join(event.code,undefined,"test");
     await administer(event.id,"msacc",{action:"open",question_id:question.id});
-    await expect(administer(event.id,"msacc",{action:"open",question_id:second.id})).rejects.toThrow("Sluit eerst");
-    await expect(administer(event.id,"msacc",{action:"reveal",question_id:question.id})).rejects.toThrow("Sluit de vraag");
-    await administer(event.id,"msacc",{action:"close",question_id:question.id});await administer(event.id,"msacc",{action:"open",question_id:second.id});
-    await expect(administer(event.id,"msacc",{action:"reveal",question_id:question.id})).rejects.toThrow("Sluit eerst");
+    await administer(event.id,"msacc",{action:"open",question_id:second.id});
+    // Questions without a set: the database allows one open per event, so the next one stops the previous one.
+    expect((await prisma.liveQuestion.findUniqueOrThrow({where:{id:question.id}})).status).toBe("closed");
+    await expect(vote(event.code,token,question.id,"A")).rejects.toThrow("gesloten");
+    await vote(event.code,token,second.id,"A");
+    await administer(event.id,"msacc",{action:"reveal",question_id:second.id});
+    expect((await publicSnapshot(event.code)).question).toMatchObject({status:"revealed",accepting:true});
+    await vote(event.code,token,second.id,"B");
+    expect((await mine(event.code,token)).answers.find(a=>a.question_id===second.id)?.value).toBe("B");
+    await administer(event.id,"msacc",{action:"reveal",question_id:question.id});
+    await expect(vote(event.code,token,question.id,"A")).rejects.toThrow("gesloten");
     await expect(administer(event.id,"msacc",{action:"open",question_id:question.id})).rejects.toThrow("één keer");
+    await administer(event.id,"msacc",{action:"close",question_id:second.id});
+    await expect(vote(event.code,token,second.id,"A")).rejects.toThrow("gesloten");
+    expect((await prisma.liveQuestion.findUniqueOrThrow({where:{id:second.id}})).status).toBe("revealed");
+  });
+  it("stops quiz intake at reveal so the score cannot change",async()=>{
+    const {event,question}=await fixture();
+    await administer(event.id,"operator",{action:"commit_ai",question_id:question.id,answer:"B",source:"Synthetic model run"});
+    await administer(event.id,"operator",{action:"open",question_id:question.id});
+    const token=await join(event.code,undefined,"test");await vote(event.code,token,question.id,"B");
+    await administer(event.id,"operator",{action:"reveal",question_id:question.id});
+    expect((await publicSnapshot(event.code)).question).toMatchObject({status:"revealed",accepting:false,correct_answer:"A"});
+    await expect(vote(event.code,token,question.id,"A")).rejects.toThrow("gesloten");
   });
   it("copy keeps questions but drops participants, results and AI commits",async()=>{
     const {event,question}=await fixture();await administer(event.id,"msacc",{action:"commit_ai",question_id:question.id,answer:"A",source:"synthetic-run"});
@@ -199,10 +219,19 @@ describe("Panel intake independent of display cues",()=>{
     expect((await mine(event.code,token)).answers.find(a=>a.question_id===q("Q34").id)?.value).toBe("B");
     for (const bad of [["A"],["A","B"],null,"not-an-option",42]) await expect(vote(event.code,token,q("Q32").id,bad)).rejects.toThrow();
     await expect(vote(event.code,token,q("Q30").id,"A")).rejects.toThrow();
-    await expect(presenterPanelTransition(event.code,"academia","open_panel")).rejects.toThrow("Sluit eerst");
-    await expect(presenterTransition(event.code,"IM-Q01","open")).rejects.toThrow("Sluit eerst");
+    // Another set opens next to this one; earlier sets keep accepting answers.
+    await presenterPanelTransition(event.code,"academia","open_panel");
+    await presenterTransition(event.code,"IM-Q01","open");
+    await vote(event.code,token,q("Q32").id,"A");
+    await vote(event.code,token,q("Q14").id,"A");
+    const phone=(await publicSnapshot(event.code)).rounds_released ?? [];
+    expect(phone.map(r=>r.key)).toEqual(["opening","academia","technology-panel"]);
+    expect(phone.find(r=>r.key==="technology-panel")?.questions.every(q=>q.accepting)).toBe(true);
+    expect(phone.find(r=>r.key==="opening")?.questions.map(q=>q.source_code)).toEqual(["IM-Q01"]);
+    expect(JSON.stringify(phone)).not.toContain("counts");
+    expect(JSON.stringify(phone)).not.toContain("budget");
   });
-  it("freezes just the revealed question and requires an explicit display cue on revisits",async()=>{
+  it("reveals the live result while intake continues and requires an explicit display cue on revisits",async()=>{
     const {event,q}=await panelFixture();
     const token=await join(event.code,undefined,"panel-test");
     await presenterPanelTransition(event.code,"technology-panel","open_panel");
@@ -211,23 +240,31 @@ describe("Panel intake independent of display cues",()=>{
     expect(await publicSnapshot(event.code)).toMatchObject({display_results:false,question:{source_code:"IM-Q31",counts:null}});
     expect((await resultExport(event.code)).questions).toEqual([]);
     await presenterTransition(event.code,"IM-Q31","reveal");
-    const frozen=await presenterStatus(event.code,"IM-Q31");
-    expect(frozen).toMatchObject({status:"revealed",display_results:true,question:{response_count:1}});
-    expect(frozen.question?.closed_at).toBeTruthy();
-    await expect(vote(event.code,token,q("Q31").id,"A")).rejects.toThrow("gesloten");
+    const revealed=await presenterStatus(event.code,"IM-Q31");
+    expect(revealed).toMatchObject({status:"revealed",accepting:true,display_results:true,question:{response_count:1,accepting:true}});
+    expect(revealed.question?.closed_at).toBeUndefined();
+    const firstExport=(await resultExport(event.code)).questions[0];
+    expect((await resultExport(event.code)).questions[0].closed_at).toBe(firstExport.closed_at);
+    const late=await join(event.code,undefined,"panel-test-late");
+    await vote(event.code,late,q("Q31").id,"A");
+    await vote(event.code,token,q("Q31").id,"A");
+    expect((await presenterStatus(event.code,"IM-Q31")).question).toMatchObject({response_count:2});
+    const later=(await resultExport(event.code)).questions[0];
+    expect(later.response_count).toBe(2);
+    expect(Date.parse(later.closed_at)).toBeGreaterThanOrEqual(Date.parse(firstExport.closed_at));
     await vote(event.code,token,q("Q32").id,"C");
     await presenterTransition(event.code,"IM-Q32","present");
     expect((await publicSnapshot(event.code)).question).toMatchObject({source_code:"IM-Q32",counts:null});
     await presenterTransition(event.code,"IM-Q31","present");
     expect(await publicSnapshot(event.code)).toMatchObject({display_results:false,question:{status:"revealed"}});
     await presenterTransition(event.code,"IM-Q31","reveal");
-    expect(await presenterStatus(event.code,"IM-Q31")).toMatchObject({display_results:true,question:{closed_at:frozen.question?.closed_at}});
+    expect(await presenterStatus(event.code,"IM-Q31")).toMatchObject({display_results:true,accepting:true});
     const exported=await resultExport(event.code);
     expect(exported.questions.map(q=>q.source_code)).toEqual(["IM-Q31"]);
     expect(exported.questions[0].counts.reduce((sum,c)=>sum+c.count,0)).toBe(exported.questions[0].response_count);
     expect(JSON.stringify(exported)).not.toContain(token);
   });
-  it("closes the reserved question without revealing it and does not reopen a completed panel",async()=>{
+  it("close_panel only clears the screen; only an explicit close or the end stops intake",async()=>{
     const {event,q}=await panelFixture();
     await administer(event.id,"operator",{action:"open_panel",panel:"technology-panel"});
     const token=await join(event.code,undefined,"panel-test");
@@ -237,13 +274,22 @@ describe("Panel intake independent of display cues",()=>{
     await administer(event.id,"operator",{action:"close_panel",panel:"technology-panel"});
     await presenterPanelTransition(event.code,"technology-panel","close_panel");
     expect(await presenterPanelStatus(event.code,"technology-panel")).toMatchObject({active:false});
-    expect(await presenterStatus(event.code,"IM-Q34")).toMatchObject({status:"closed",question:{counts:null}});
-    await expect(vote(event.code,token,q("Q34").id,"B")).rejects.toThrow("gesloten");
+    expect(await presenterStatus(event.code,"IM-Q34")).toMatchObject({status:"open",accepting:true,question:{counts:null}});
+    await vote(event.code,token,q("Q34").id,"B");
+    await presenterPanelTransition(event.code,"technology-panel","open_panel");
+    expect(await presenterPanelStatus(event.code,"technology-panel")).toMatchObject({active:true});
+    await administer(event.id,"operator",{action:"close",question_id:q("Q34").id});
+    expect(await presenterStatus(event.code,"IM-Q34")).toMatchObject({status:"closed",accepting:false});
+    await expect(vote(event.code,token,q("Q34").id,"A")).rejects.toThrow("gesloten");
+    await presenterPanelTransition(event.code,"technology-panel","open_panel");
+    expect((await presenterStatus(event.code,"IM-Q34")).status).toBe("closed");
     expect((await resultExport(event.code)).questions.map(q=>q.source_code)).toEqual(["IM-Q31"]);
-    await expect(presenterPanelTransition(event.code,"technology-panel","open_panel")).rejects.toThrow("niet opnieuw");
     await presenterPanelTransition(event.code,"accountancy","open_panel");
-    await expect(presenterTransition(event.code,"IM-Q34","present")).rejects.toThrow("actieve panel");
-    await expect(presenterTransition(event.code,"IM-Q31","show")).rejects.toThrow("Sluit eerst");
+    await presenterTransition(event.code,"IM-Q34","present");
+    expect(await publicSnapshot(event.code)).toMatchObject({question:{source_code:"IM-Q34"},panel:{key:"technology-panel"},display_results:false});
+    await presenterTransition(event.code,"IM-Q31","show");
+    expect(await publicSnapshot(event.code)).toMatchObject({question:{source_code:"IM-Q31"},display_results:true});
+    await presenterTransition(event.code,"IM-Q34","close");
   });
   it("keeps private fields out, preserves grouping on copies and refuses incomplete sets",async()=>{
     const {event,q}=await panelFixture();
