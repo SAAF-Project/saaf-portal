@@ -15,8 +15,10 @@ const privateEnabled = (event: Event) => Boolean(event.privateNotice && process.
 // A released public poll takes answers for the whole event: nothing closes it but the end of the event
 // (vote and the phone check the event status). Quiz and private questions keep an explicit open and close.
 const isPoll = (question: Pick<Question,"type"|"participantOnly">) => question.type !== "quiz" && !question.participantOnly;
+// Polls and private questions take answers from release until the event ends; only a quiz closes.
+// A private question that the regie closes, or that the next private question replaces, stays answerable.
 export const accepting = (question: Pick<Question,"status"|"type"|"participantOnly">) =>
-  isPoll(question) ? question.status !== "draft" : question.status === "open";
+  question.type !== "quiz" ? question.status !== "draft" : question.status === "open";
 function codeInput(value: string) {
   const code = value.toLowerCase();
   if (!/^[a-z0-9-]{4,32}$/.test(code)) throw new LiveError("Onbekende bijeenkomst.", 404);
@@ -73,8 +75,7 @@ export async function vote(code: string, token: string | undefined, questionId: 
     await tx.$queryRaw`SELECT id FROM "LiveQuestion" WHERE id = ${questionId} FOR SHARE`;
     const question = await tx.liveQuestion.findUnique({ where: { id: questionId } });
     if (!question || question.eventId !== event.id || !accepting(question) || (question.participantOnly && !privateEnabled(locked))) throw new LiveError("De stemming is gesloten.", 409, "Voting is closed for this question.");
-    // Answers no longer depend on what the screen shows: any released question may be answered later.
-    if (question.participantOnly && locked.activeQuestionId !== questionId) throw new LiveError("Deze vraag is niet meer actief.", 409, "This question is no longer active.");
+    // Answers do not depend on what the screen shows: any released question, private ones included, may be answered later.
     const participant = await tx.liveParticipant.findUnique({ where: { eventId_tokenHash: { eventId: event.id, tokenHash: tokenHash(token) } } });
     if (!participant) throw new LiveError("Open de deelnamelink opnieuw om mee te doen.", 401);
     const answer = validAnswer(question, value);
@@ -93,18 +94,20 @@ export async function mine(code: string, token?: string) {
   });
   if (!participant) return { joined:false, answers:[] };
   const enabled = privateEnabled(event);
-  const active = enabled && event.activeQuestionId ? await getLivePrisma().liveQuestion.findUnique({
-    where:{id:event.activeQuestionId},
-  }) : null;
+  // Every released private question stays on this participant's phone, newest first.
+  const released = enabled ? await getLivePrisma().liveQuestion.findMany({
+    where:{eventId:event.id,participantOnly:true,status:{not:"draft"}},orderBy:[{openedAt:"desc"},{position:"desc"}],
+  }) : [];
   return {
     joined:true,
     answers: participant.responses.filter(r => enabled || !r.question.participantOnly).map(r => ({
       question_id:r.questionId, value:displayAnswer(r.question.type,r.value), confirmed_at:r.updatedAt.toISOString(),
     })),
-    private_question: active?.participantOnly && active.status === "open" ? {
-      id:active.id, text:active.text, type:active.type, status:active.status,
-      options:optionsFor(active, "en"), max_selections:active.maxSelections,
-    } : null,
+    private_questions: released.map(question => ({
+      id:question.id, text:question.text, type:question.type, status:question.status,
+      accepting:event.status === "live" && accepting(question), source_code:question.sourceCode,
+      options:optionsFor(question, "en"), max_selections:question.maxSelections,
+    })),
     private_notice:enabled ? event.privateNotice : null,
     profile_enabled:enabled && event.status === "live",
     profile_saved: enabled && !!participant.profile,
@@ -180,7 +183,9 @@ export async function publicSnapshot(code: string) {
     where:{eventId:event.id,panelKey:definition.key,participantOnly:false,status:{not:"draft"}},orderBy:{position:"asc"},
   }) : [];
   const panel = definition ? {key:definition.key,title:definition.audienceTitle,questions:await Promise.all(panelQuestions.map(question => visibleQuestion(question, "en")))} : null;
-  return {event:summary,question,panel,rounds_released:await releasedRounds(event.id),display_results:event.showResults,participant_prompt:!!active?.participantOnly && active.status === "open" && privateEnabled(event),score:{ai:rounds.reduce((n,r)=>n+r.ai_point,0),audience:rounds.reduce((n,r)=>n+r.audience_point,0)},rounds};
+  // Only the number of released private questions is public, so a phone knows when to fetch its own list.
+  const privateReleased = privateEnabled(event) ? await getLivePrisma().liveQuestion.count({where:{eventId:event.id,participantOnly:true,status:{not:"draft"}}}) : 0;
+  return {event:summary,question,panel,rounds_released:await releasedRounds(event.id),display_results:event.showResults,participant_prompt:!!active?.participantOnly && active.status === "open" && privateEnabled(event),private_released:privateReleased,score:{ai:rounds.reduce((n,r)=>n+r.ai_point,0),audience:rounds.reduce((n,r)=>n+r.audience_point,0)},rounds};
 }
 // The phone is a fill-in app: every released public question, grouped per round, without results.
 async function releasedRounds(eventId: string) {

@@ -12,13 +12,13 @@ type Question = {
 type Round = {key:string; title:string; questions:Question[]};
 type Snapshot = {
   event: {title:string; code:string; sponsor:string; status:string};
-  question:Question|null; panel?:{key:string;title:string;questions:Question[]}|null; participant_prompt?:boolean;
+  question:Question|null; panel?:{key:string;title:string;questions:Question[]}|null; participant_prompt?:boolean; private_released?:number;
   rounds_released?:Round[];
   display_results?:boolean; score:{ai:number; audience:number}; rounds:unknown[];
 };
 type Mine = {
   joined:boolean; answers:{question_id:string; value:Answer}[];
-  private_question?:Question|null; private_notice?:string|null; profile_enabled?:boolean; profile_saved?:boolean;
+  private_questions?:Question[]; private_notice?:string|null; profile_enabled?:boolean; profile_saved?:boolean;
 };
 function sameAnswer(first:Answer|undefined, second:Answer|undefined) {
   if (Array.isArray(first) && Array.isArray(second)) return [...first].sort().join(",") === [...second].sort().join(",");
@@ -42,7 +42,6 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   const mineSequence = useRef(0);
   const connecting = useRef(false);
   const etag = useRef("");
-  const [privateData,setPrivateData] = useState<Mine|null>(null);
   const [selections,setSelections] = useState<Record<string,string[]>>({});
   const [expanded,setExpanded] = useState<Record<string,boolean>>({});
   const [profileMessage,setProfileMessage] = useState("");
@@ -57,7 +56,9 @@ export function Audience({code, projector = false}: {code: string; projector?: b
     if (on) next[id] = true; else delete next[id];
     return next;
   });
-  const releasedCount = data?.rounds_released?.reduce((sum,round)=>sum+round.questions.length,0) ?? 0;
+  const [privateData,setPrivateData] = useState<Mine|null>(null);
+  const privateCount = useRef(0);
+  const releasedCount = (data?.rounds_released?.reduce((sum,round)=>sum+round.questions.length,0) ?? 0) + (privateData?.private_questions?.length ?? 0);
   useEffect(() => {
     tapGuard.current = true;
     const timer = setTimeout(() => { tapGuard.current = false; }, 700);
@@ -71,6 +72,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       if (sequence !== mineSequence.current) return false;
       setJoined(mine.joined);
       setPrivateData(mine);
+      privateCount.current = mine.private_questions?.length ?? 0;
       if (!mine.joined) return false;
       const answers = Object.fromEntries(mine.answers.map(a => [a.question_id, a.value]));
       setConfirmed(answers);
@@ -78,7 +80,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       const wasUncertain = Object.keys(pending).length > 0;
       const released = snapshot?.rounds_released?.flatMap(round => round.questions) ?? [];
       for (const [questionId, intended] of Object.entries(pending)) {
-        const question = mine.private_question?.id === questionId ? mine.private_question : released.find(item => item.id === questionId);
+        const question = mine.private_questions?.find(item => item.id === questionId) ?? released.find(item => item.id === questionId);
         // While a vote might still be in flight, an old server value does not
         // prove rejection. A stopped intake is authoritative: writes are locked.
         const stopped = snapshot?.event.status === "ended" || !question || !isAccepting(question);
@@ -90,6 +92,10 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       return true;
     } catch { return false; }
   }, [code]);
+  // The phone asks for its own answers and private questions only when something may have changed for it:
+  // an answer awaits confirmation, a private question is being asked, or the number of released private questions differs.
+  const needsMine = (snapshot: Snapshot | null) => !!(Object.keys(uncertainRef.current).length || snapshot?.participant_prompt
+    || (snapshot?.private_released ?? 0) !== privateCount.current);
   const refresh = useCallback(async () => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 15000);
@@ -97,7 +103,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       const response = await fetch("/api/live/" + code, { headers: etag.current ? { "If-None-Match": etag.current } : {}, signal: controller.signal });
       if (response.status === 304) {
         setError("");
-        if (!projector && (Object.keys(uncertainRef.current).length || latestSnapshot.current?.participant_prompt)) await reconcile(latestSnapshot.current);
+        if (!projector && needsMine(latestSnapshot.current)) await reconcile(latestSnapshot.current);
         return;
       }
       const snapshot = await response.json();
@@ -108,7 +114,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       etag.current = response.headers.get("etag") || "";
       latestSnapshot.current = snapshot;
       setData(snapshot); setError("");
-      if (!projector && (Object.keys(uncertainRef.current).length || snapshot.participant_prompt)) await reconcile(snapshot);
+      if (!projector && needsMine(snapshot)) await reconcile(snapshot);
     } catch { setError("Connection lost. Trying again…"); }
     finally { clearTimeout(timer); }
   }, [code, projector, reconcile]);
@@ -140,7 +146,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   useEffect(() => { if (!projector && data?.event.status === "live" && !joined) void connect(); }, [projector, data?.event.status, joined, connect]);
   useEffect(() => {
     if (!projector && joined) void reconcile(latestSnapshot.current);
-  }, [data?.event.status, data?.participant_prompt, projector, joined, reconcile]);
+  }, [data?.event.status, data?.participant_prompt, data?.private_released, projector, joined, reconcile]);
 
   function selectedFor(question:Question) {
     const recorded = confirmed[question.id];
@@ -236,19 +242,22 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   }
   function phone() {
     const rounds = data?.rounds_released ?? [];
-    const privateQuestion = data?.participant_prompt ? privateData?.private_question : null;
+    // Private questions stay on the phone once asked. Their answers never reach the big screen.
+    const privateQuestions = privateData?.private_questions ?? [];
     const ended = data?.event.status === "ended";
     const latest = rounds[0]?.key;
     return <>
-      {privateQuestion && <section aria-label="Question for you">{questionCard(privateQuestion,"h2")}
-        {privateData?.private_notice && <p className="live-muted">{privateData.private_notice}</p>}</section>}
-      {!rounds.length && !privateQuestion ? <div className="live-empty">
+      {!rounds.length && !privateQuestions.length ? <div className="live-empty">
         <h1 className="live-title">{ended ? "Thank you for taking part." : "Waiting for the first questions"}</h1>
         <p className="live-subtitle">{ended ? "The event has ended." : "Keep this page open. Each question appears here when it comes up on the big screen, and it stays here so you can answer it later."}</p>
         {data?.event.status === "live" && <p className="live-note live-success">{joined ? "You’re connected." : "Joining…"}</p>}
       </div> : <>
         <h1 className="live-title">{ended ? "Thank you for taking part." : "Your questions"}</h1>
         <p className="live-subtitle">{ended ? "The event has ended. These are the answers you gave." : "The newest question is at the top. Answer whenever you like; you can change your answers all day. The results appear on the big screen."}</p>
+        {!!privateQuestions.length && <section aria-labelledby="private-questions">
+          <h2 className="live-panel-label" id="private-questions" style={{margin:"28px 0 0"}}>Questions for you <span className="live-muted">· not shown on the big screen</span></h2>
+          {privateQuestions.map(question => questionCard(question))}
+          {privateData?.private_notice && <p className="live-muted">{privateData.private_notice}</p>}</section>}
         {rounds.map(round => {
           const answered = round.questions.filter(question => confirmed[question.id]).length;
           const todo = ended ? 0 : round.questions.filter(question => isAccepting(question) && !confirmed[question.id]).length;
