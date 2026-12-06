@@ -357,6 +357,17 @@ describe("Panel intake independent of display cues",()=>{
     await expect(presenterTransition(event.code,"IM-Q09","start")).rejects.toThrow("niet live");
     await expect(vote(event.code,token,q("Q07").id,"A")).rejects.toThrow("gesloten");
   });
+  it("stores every answer when one phone answers several questions at the same moment",async()=>{
+    // The phone no longer waits for one answer before it sends the next.
+    const {event}=await panelFixture();
+    const token=await join(event.code,undefined,"panel-test");
+    const started=[];
+    for (const code of ["IM-Q07","IM-Q08","IM-Q09","IM-Q10"]) started.push((await presenterTransition(event.code,code,"start")).question!);
+    const sent=await Promise.all(started.map(question=>vote(event.code,token,question.id,question.options[0].value)));
+    expect(sent.map(answer=>answer.question_id).sort()).toEqual(started.map(question=>question.id).sort());
+    expect((await mine(event.code,token)).answers).toHaveLength(4);
+    for (const code of ["IM-Q07","IM-Q08","IM-Q09","IM-Q10"]) expect((await presenterStatus(event.code,code)).question).toMatchObject({response_count:1});
+  });
   it("keeps private fields out, preserves grouping on copies and refuses incomplete sets",async()=>{
     const {event,q}=await panelFixture();
     const copied=await administer(event.id,"msacc",{action:"copy",code:"test-panel-copy-"+(++sequence),title:"Kopie"}) as {id:string};
