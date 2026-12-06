@@ -12,9 +12,11 @@ type Tx = Prisma.TransactionClient;
 type Event = Prisma.LiveEventGetPayload<object>;
 type Question = Prisma.LiveQuestionGetPayload<object>;
 const privateEnabled = (event: Event) => Boolean(event.privateNotice && process.env.LIVE_PRIVATE_INTAKE === "1");
-// A released question keeps taking answers all day: revealing only puts the result on screen.
-// Only an explicit close (closedAt) or the end of the event stops intake.
-export const accepting = (question: Pick<Question,"status"|"closedAt">) => question.status === "open" || (question.status === "revealed" && !question.closedAt);
+// A released public poll takes answers for the whole event: nothing closes it but the end of the event
+// (vote and the phone check the event status). Quiz and private questions keep an explicit open and close.
+const isPoll = (question: Pick<Question,"type"|"participantOnly">) => question.type !== "quiz" && !question.participantOnly;
+export const accepting = (question: Pick<Question,"status"|"type"|"participantOnly">) =>
+  isPoll(question) ? question.status !== "draft" : question.status === "open";
 function codeInput(value: string) {
   const code = value.toLowerCase();
   if (!/^[a-z0-9-]{4,32}$/.test(code)) throw new LiveError("Onbekende bijeenkomst.", 404);
@@ -182,18 +184,21 @@ export async function publicSnapshot(code: string) {
 }
 // The phone is a fill-in app: every released public question, grouped per round, without results.
 async function releasedRounds(eventId: string) {
-  const released = await getLivePrisma().liveQuestion.findMany({
+  const started = (q: Question) => q.openedAt?.getTime() ?? 0;
+  // Newest first: the question the room is answering now is at the top of the phone.
+  const released = (await getLivePrisma().liveQuestion.findMany({
     where:{eventId,participantOnly:false,status:{not:"draft"}},orderBy:{position:"asc"},
-  });
+  })).sort((a,b) => started(b)-started(a) || a.position-b.position);
   const phone = (q: Question) => ({id:q.id,source_code:q.sourceCode,text:q.text,type:q.type,status:q.status,
-    accepting:accepting(q),options:optionsFor(q,"en"),max_selections:q.maxSelections});
-  const rounds = livePanels.map(panel => ({key:panel.key,title:panel.audienceTitle,
-    questions:released.filter(q => q.panelKey === panel.key).map(phone)})).filter(round => round.questions.length);
-  const loose = released.filter(q => !q.panelKey || !livePanels.some(panel => panel.key === q.panelKey));
-  const quiz = loose.filter(q => q.type === "quiz"), other = loose.filter(q => q.type !== "quiz");
-  return [...rounds,
-    ...(quiz.length ? [{key:"quiz",title:"AI vs the audience",questions:quiz.map(phone)}] : []),
-    ...(other.length ? [{key:"other",title:"Other questions",questions:other.map(phone)}] : [])];
+    accepting:accepting(q),opened_at:q.openedAt?.toISOString(),options:optionsFor(q,"en"),max_selections:q.maxSelections});
+  const groups = new Map<string,{key:string;title:string;questions:ReturnType<typeof phone>[]}>();
+  for (const q of released) {
+    const panel = livePanels.find(item => item.key === q.panelKey);
+    const key = panel?.key ?? (q.type === "quiz" ? "quiz" : "other");
+    if (!groups.has(key)) groups.set(key,{key,title:panel?.audienceTitle ?? (key === "quiz" ? "AI vs the audience" : "Other questions"),questions:[]});
+    groups.get(key)!.questions.push(phone(q));
+  }
+  return [...groups.values()];
 }
 export async function listEvents(username: string) {
   const events = await getLivePrisma().liveEvent.findMany({ where: username === "msacc" ? {} : { OR: [{ ownerUsername: username }, { operators: { has: username } }] }, orderBy: { createdAt: "desc" }, include: { _count: { select: { questions: true, participants: true } } } });
@@ -258,6 +263,16 @@ export async function administer(id: string, username: string, input: Record<str
       const questions = await tx.liveQuestion.findMany({ where: { eventId: id }, orderBy: { position: "asc" } });
       return tx.liveEvent.create({ data: { code, title: text(input.title, "Titel", 160), sponsor: event.sponsor, ownerUsername: username, operators: event.operators, questions: { create: questions.map(q => ({ position: q.position, text: q.text, type: q.type, options: q.options as Prisma.InputJsonValue, scaleMin: q.scaleMin, scaleMax: q.scaleMax, sourceCode:q.sourceCode, panelKey:q.panelKey, unknownOption:q.unknownOption, maxSelections:q.maxSelections, participantOnly:q.participantOnly, correctAnswer: q.correctAnswer, answerSource: q.answerSource })) } } });
     }
+    if (action === "reset_rehearsal") {
+      // Rehearsal only: back to a clean start with the same link, QR code and presenter token.
+      if (!isOwner(event, username)) throw new LiveError("Alleen de eigenaar maakt een oefenronde leeg.", 403);
+      if (!event.code.startsWith("test-")) throw new LiveError("Alleen een oefenbijeenkomst (code begint met test-) kan worden leeggemaakt.", 409);
+      if (event.status === "draft") throw new LiveError("Deze oefenbijeenkomst is nog niet geopend.", 409);
+      await tx.liveResponse.deleteMany({ where: { question: { eventId: id } } });
+      await tx.liveParticipant.deleteMany({ where: { eventId: id } });
+      await tx.liveQuestion.updateMany({ where: { eventId: id }, data: { status: "draft", openedAt: null, closedAt: null, revealedAt: null } });
+      return tx.liveEvent.update({ where: { id }, data: { status: "live", activeQuestionId: null, activePanelKey: null, showResults: false } });
+    }
     if (event.status === "ended" && action !== "reveal" && action !== "show" && action !== "present") throw new LiveError("Deze bijeenkomst is afgelopen.", 409);
     if (action === "open_panel" || action === "close_panel") return panelTransition(tx,event,text(input.panel,"Panel",40),action);
     if (action === "import_symposium" || action === "import_imran") {
@@ -305,15 +320,25 @@ async function transition(tx: Tx, event: Event, question: Question, action: unkn
     await tx.liveEvent.update({ where: { id }, data: { activeQuestionId: questionId,activePanelKey:null,showResults:false } });
     return tx.liveQuestion.update({ where: { id: questionId }, data: { status: "open", openedAt: new Date() } });
   }
+  if (action === "start") {
+    // One cue per poll: release it to the phones if it is still a draft and put the live result on screen.
+    // Repeating it only brings the question back on screen; answers keep coming in.
+    if (!isPoll(question)) throw new LiveError("Start werkt alleen voor openbare peilingen; gebruik openen voor quiz- en afgeschermde vragen.", 409);
+    if (event.status !== "live") throw new LiveError("De bijeenkomst is niet live.", 409);
+    const now = new Date();
+    await tx.liveEvent.update({ where: { id }, data: { activeQuestionId: questionId,activePanelKey:question.panelKey ?? event.activePanelKey,showResults:true } });
+    return tx.liveQuestion.update({ where: { id: questionId }, data: { status: "revealed", openedAt:question.openedAt ?? now, revealedAt:question.revealedAt ?? now, closedAt:null } });
+  }
   if (action === "close") {
-    // Explicit operator stop; Presenter no longer closes questions during the day.
-    if (!accepting(question)) throw new LiveError("Deze vraag is niet open.", 409);
-    return tx.liveQuestion.update({ where: { id: questionId }, data: { status: question.status === "revealed" ? "revealed" : "closed", closedAt: new Date() } });
+    // Only quiz and private questions close. A public poll stays open until the event ends.
+    if (isPoll(question)) throw new LiveError("Peilingen blijven open tot het einde van de bijeenkomst.", 409);
+    if (question.status !== "open") throw new LiveError("Deze vraag is niet open.", 409);
+    return tx.liveQuestion.update({ where: { id: questionId }, data: { status: "closed", closedAt: new Date() } });
   }
   if (action === "reveal") {
     if (question.participantOnly) throw new LiveError("Afgeschermde resultaten worden niet onthuld.",409);
     if (!["open","closed","revealed"].includes(question.status)) throw new LiveError("Open de vraag vóór het onthullen.", 409);
-    // Revealing shows the live result; a poll keeps accepting answers (closedAt stays empty).
+    // Revealing shows the live result; a poll keeps accepting answers.
     // A quiz stops at reveal: once the correct answer is public, later answers would change the score.
     await tx.liveEvent.update({ where: { id }, data: { activeQuestionId: questionId,activePanelKey:question.panelKey ?? event.activePanelKey,showResults:true } });
     return tx.liveQuestion.update({ where: { id: questionId }, data: { status: "revealed", revealedAt:question.revealedAt ?? new Date(),
@@ -341,14 +366,14 @@ export async function presenterStatus(code: string, sourceCode: string) {
   };
 }
 export async function presenterTransition(code: string, sourceCode: string, action: unknown) {
-  if (action !== "open" && action !== "close" && action !== "reveal" && action !== "present" && action !== "show") throw new LiveError("Onbekende regieactie.");
+  if (action !== "start" && action !== "open" && action !== "close" && action !== "reveal" && action !== "present" && action !== "show") throw new LiveError("Onbekende regieactie.");
   const event = await eventByCode(code);
   await getLivePrisma().$transaction(async tx => {
     const locked = await lockEvent(tx,event.id);
     const question = await tx.liveQuestion.findUnique({where:{eventId_sourceCode:{eventId:event.id,sourceCode}}});
     if (!question) throw new LiveError("Deze vraagcode staat niet in de gekoppelde bijeenkomst.",404);
     // Repeated cues are safe: an already released question is not reopened, a revealed one is shown again.
-    const done = action === "open" ? question.status !== "draft" && question.status !== "closed"
+    const done = action === "open" ? question.status !== "draft" && (isPoll(question) || question.status !== "closed")
       : action === "close" ? question.status !== "draft" && !accepting(question)
       : action === "reveal" && question.status === "revealed";
     if (done) {
@@ -398,10 +423,10 @@ export async function resultExport(code: string) {
   const questions = await getLivePrisma().liveQuestion.findMany({ where: { eventId: event.id, status: "revealed", participantOnly:false }, orderBy: { position: "asc" } });
   const snapshots = await Promise.all(questions.map(async q => {
     const {counts,response_count} = await aggregate(q);
-    // Intake continues after reveal. closed_at is then the moment the counts are complete through:
-    // the latest answer or the reveal, so an unchanged question keeps the same revision.
-    const latest = q.closedAt ? null : (await getLivePrisma().liveResponse.aggregate({where:{questionId:q.id},_max:{updatedAt:true}}))._max.updatedAt;
-    const through = q.closedAt ?? [q.revealedAt, latest].filter((d): d is Date => !!d).sort((a,b) => b.getTime()-a.getTime())[0] ?? q.openedAt;
+    // Intake continues after reveal. closed_at is the moment the counts are complete through: the latest of
+    // an earlier close, the reveal and the last answer, so an unchanged question keeps the same revision.
+    const latest = (await getLivePrisma().liveResponse.aggregate({where:{questionId:q.id},_max:{updatedAt:true}}))._max.updatedAt;
+    const through = [q.closedAt, q.revealedAt, latest].filter((d): d is Date => !!d).sort((a,b) => b.getTime()-a.getTime())[0] ?? q.openedAt;
     return { schema_version: "1.0", event_id: event.id, event_code: code, question_id: q.id, question: q.text, type: q.type,
       closed_at: through?.toISOString(), accepting: event.status === "live" && accepting(q), response_count, counts, sponsor: event.sponsor, source_code:q.sourceCode,
       ...(q.type === "quiz" ? { correct_answer: q.correctAnswer, answer_source: q.answerSource, ai_answer: q.aiAnswer, ai_commitment: q.aiCommitment, ai_nonce: q.aiNonce, ...score(counts, q.correctAnswer!, q.aiAnswer) } : {}) };
