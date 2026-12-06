@@ -185,7 +185,11 @@ export async function publicSnapshot(code: string) {
   const panel = definition ? {key:definition.key,title:definition.audienceTitle,questions:await Promise.all(panelQuestions.map(question => visibleQuestion(question, "en")))} : null;
   // Only the number of released private questions is public, so a phone knows when to fetch its own list.
   const privateReleased = privateEnabled(event) ? await getLivePrisma().liveQuestion.count({where:{eventId:event.id,participantOnly:true,status:{not:"draft"}}}) : 0;
-  return {event:summary,question,panel,rounds_released:await releasedRounds(event.id),display_results:event.showResults,participant_prompt:!!active?.participantOnly && active.status === "open" && privateEnabled(event),private_released:privateReleased,score:{ai:rounds.reduce((n,r)=>n+r.ai_point,0),audience:rounds.reduce((n,r)=>n+r.audience_point,0)},rounds};
+  // The day is closing once the last question in the running order has been released; the phone then
+  // moves the optional contact card to the top.
+  const last = await getLivePrisma().liveQuestion.findFirst({where:{eventId:event.id},orderBy:{position:"desc"},select:{status:true}});
+  const closing = event.status === "live" && !!last && last.status !== "draft";
+  return {event:summary,question,panel,closing,rounds_released:await releasedRounds(event.id),display_results:event.showResults,participant_prompt:!!active?.participantOnly && active.status === "open" && privateEnabled(event),private_released:privateReleased,score:{ai:rounds.reduce((n,r)=>n+r.ai_point,0),audience:rounds.reduce((n,r)=>n+r.audience_point,0)},rounds};
 }
 // The phone is a fill-in app: every released public question, grouped per round, without results.
 async function releasedRounds(eventId: string) {

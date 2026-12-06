@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Chart, Frame, JoinQr, LiveTransportError, type Counts } from "./Shared";
-import { profileFields } from "@/lib/live/profile";
+import { profileFields, profileInterests } from "@/lib/live/profile";
 type Answer = string | string[];
 type Question = {
   id:string; source_code?:string; text:string; type:string; status:string; accepting?:boolean; opened_at?:string;
@@ -12,7 +12,7 @@ type Question = {
 type Round = {key:string; title:string; questions:Question[]};
 type Snapshot = {
   event: {title:string; code:string; sponsor:string; status:string};
-  question:Question|null; panel?:{key:string;title:string;questions:Question[]}|null; participant_prompt?:boolean; private_released?:number;
+  question:Question|null; panel?:{key:string;title:string;questions:Question[]}|null; participant_prompt?:boolean; private_released?:number; closing?:boolean;
   rounds_released?:Round[];
   display_results?:boolean; score:{ai:number; audience:number}; rounds:unknown[];
 };
@@ -44,7 +44,9 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   const etag = useRef("");
   const [selections,setSelections] = useState<Record<string,string[]>>({});
   const [expanded,setExpanded] = useState<Record<string,boolean>>({});
-  const [profileMessage,setProfileMessage] = useState("");
+  const [profileMessage,setProfileMessage] = useState<{ok:boolean; text:string}|null>(null);
+  const [contactOpen,setContactOpen] = useState(false);
+  const [profileBusy,setProfileBusy] = useState(false);
   // A new question shifts the cards down. A tap in that instant is not sent, so nobody answers a moved button;
   // the card says so, because a tap that disappears without a word reads as a saved answer.
   // The note stays on that card until its next tap goes through.
@@ -63,7 +65,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
     tapGuard.current = true;
     const timer = setTimeout(() => { tapGuard.current = false; }, 700);
     return () => clearTimeout(timer);
-  }, [releasedCount]);
+  }, [releasedCount, data?.closing]);
   const reconcile = useCallback(async (snapshot: Snapshot | null) => {
     const sequence = ++mineSequence.current;
     try {
@@ -196,12 +198,40 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   }
   async function saveProfile(event:React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (profileBusy) return;
     const profile = Object.fromEntries(new FormData(event.currentTarget));
+    setProfileBusy(true);setProfileMessage(null);
     try {
       await api("/api/live/"+code+"/profile",{profile});
-      setProfileMessage("Profile saved.");
+      setProfileMessage({ok:true,text:"Thank you. We will be in touch."});
+      setContactOpen(false);
       await reconcile(latestSnapshot.current);
-    } catch (err) {setProfileMessage(err instanceof Error && !(err instanceof LiveTransportError) ? err.message : "We couldn’t confirm that your profile was saved.");}
+    } catch (err) {setProfileMessage({ok:false,text:err instanceof Error && !(err instanceof LiveTransportError) ? err.message : "We couldn’t confirm that your details were saved. Try again."});}
+    finally {setProfileBusy(false);}
+  }
+  // Optional contact card. It sits below the questions all day and moves to the top when the day is closing.
+  // It starts as one button, so it never pushes the newest question off the screen.
+  function contactCard() {
+    const saved = !!privateData?.profile_saved;
+    return <section className="live-card" aria-labelledby="stay-involved">
+      <div className="live-question-meta"><span className="live-status">Optional</span></div>
+      <h2 id="stay-involved">Stay involved.</h2>
+      {saved && !contactOpen ? <>
+        <p className="live-note live-success" role="status">Thank you. We will be in touch.</p>
+        <button type="button" className="live-button secondary" onClick={()=>{setProfileMessage(null);setContactOpen(true);}}>Change my details</button>
+      </> : <>
+        <p>Would you like to help with follow-up research, or take part in a pilot? Leave your details and we will contact you. You can skip this.</p>
+        {!contactOpen ? <button type="button" className="live-button" onClick={()=>setContactOpen(true)}>Leave my details</button>
+          : <form noValidate onSubmit={saveProfile}>
+            {profileInterests.map(interest=><label key={interest.key} className="live-check"><input type="checkbox" name={interest.key}/><span>{interest.label}</span></label>)}
+            {profileFields.map(field=><label key={field.key} className="live-field">{field.label}
+              <input name={field.key} maxLength={150} type={field.type} autoComplete={field.autoComplete}/></label>)}
+            <p className="live-muted">SAAF uses these details only to contact you about what you ticked. We link your details to the answers you gave today. We do not share them with others. You can have them removed at any time via info@saafproject.com.</p>
+            <button className="live-button" disabled={profileBusy}>Send my details</button>
+          </form>}
+        {profileMessage && !profileMessage.ok && <p className="live-note live-error" role="alert">{profileMessage.text}</p>}
+      </>}
+    </section>;
   }
 
   // Phone: a fill-in app. One card per released question, grouped per round; results stay on the big screen.
@@ -244,6 +274,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
     const rounds = data?.rounds_released ?? [];
     // Private questions stay on the phone once asked. Their answers never reach the big screen.
     const privateQuestions = privateData?.private_questions ?? [];
+    const contactEnabled = !!privateData?.profile_enabled;
     const ended = data?.event.status === "ended";
     const latest = rounds[0]?.key;
     return <>
@@ -254,6 +285,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       </div> : <>
         <h1 className="live-title">{ended ? "Thank you for taking part." : "Your questions"}</h1>
         <p className="live-subtitle">{ended ? "The event has ended. These are the answers you gave." : "The newest question is at the top. Answer whenever you like; you can change your answers all day. The results appear on the big screen."}</p>
+        {contactEnabled && data?.closing && contactCard()}
         {!!privateQuestions.length && <section aria-labelledby="private-questions">
           <h2 className="live-panel-label" id="private-questions" style={{margin:"28px 0 0"}}>Questions for you <span className="live-muted">· not shown on the big screen</span></h2>
           {privateQuestions.map(question => questionCard(question))}
@@ -278,18 +310,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       </>}
       {message && !message.id && <p className="live-note live-error" role="alert">{message.text}</p>}
       {data?.event.status === "live" && !joined && <button className="live-button" onClick={connect}>Reconnect</button>}
-      {privateData?.profile_enabled && <details className="live-card">
-        <summary>{privateData.profile_saved ? "Profile saved" : "Complete your profile (optional)"}</summary>
-        <p>{privateData.private_notice}</p>
-        <form noValidate onSubmit={saveProfile}>
-          {profileFields.map(field=><label key={field.key} className="live-field">{field.label}
-            {"options" in field ? <select name={field.key}><option value="">Choose an option</option>{field.options.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select>
-              : <input name={field.key} maxLength={150} type={field.key==="email" ? "email" : "text"}/>}
-          </label>)}
-          <button className="live-button">Save profile</button>
-        </form>
-        {profileMessage && <p role="status">{profileMessage}</p>}
-      </details>}
+      {contactEnabled && !data?.closing && contactCard()}
       {!privateData?.profile_enabled && <p className="live-muted" style={{marginTop:28}}>Use the same browser throughout the event. A guest cookie links your answers to this browser. You can take part without giving your name or email.</p>}
     </>;
   }

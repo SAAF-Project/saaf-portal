@@ -96,13 +96,19 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
     await administer(event.id,"msacc",{action:"import_imran",questions:testBank});
     await administer(event.id,"msacc",{action:"publish"});
     const token=await join(event.code,undefined,"test");
-    const profile={email:"fixture@example.invalid"};
+    const profile={name:"Fixture Guest",email:"fixture@example.invalid",jobTitle:"Auditor",organization:"Example Audit",research:true};
     await expect(saveProfile(event.code,token,profile)).rejects.toThrow("staat uit");
     await expect(presenterTransition(event.code,"IM-Q06","open")).rejects.toThrow("vrijgegeven");
     vi.stubEnv("LIVE_PRIVATE_INTAKE","1");
     try {
       await administer(event.id,"msacc",{action:"set_private_notice",notice:"Synthetische gegevens voor een afgeschermde proef."});
+      // The contact card needs all four fields, a valid address and at least one reason.
+      await expect(saveProfile(event.code,token,{...profile,organization:""})).rejects.toThrow("Organisation ontbreekt");
+      await expect(saveProfile(event.code,token,{...profile,email:"fixture"})).rejects.toThrow("e-mailadres");
+      await expect(saveProfile(event.code,token,{...profile,research:false})).rejects.toThrow("onderzoek, pilot");
+      expect((await mine(event.code,token)).profile_saved).toBe(false);
       await saveProfile(event.code,token,profile);
+      expect((await mine(event.code,token)).profile_saved).toBe(true);
       await presenterTransition(event.code,"IM-Q06","open");
       const guest=await mine(event.code,token);
       const asked=guest.private_questions![0];
@@ -130,13 +136,20 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
       await expect(presenterTransition(event.code,"IM-Q06","reveal")).rejects.toThrow("Afgeschermde");
       await expect(privateIntakeExport(event.id,"operator")).rejects.toThrow("Geen toegang");
       const shielded=(await privateIntakeExport(event.id,"msacc")).participants;
-      expect(shielded.find(participant=>participant.profile)).toMatchObject({profile,answers:[{question_id:"IM-Q06",value:"A"}]});
+      expect(shielded.find(participant=>participant.profile)).toMatchObject({profile:{...profile,pilot:false},answers:[{question_id:"IM-Q06",value:"A"}]});
+      expect(JSON.stringify(await publicSnapshot(event.code))).not.toContain("fixture@example.invalid");
       expect(shielded.find(participant=>!participant.profile)?.answers.map(answer=>answer.question_id).sort()).toEqual(["IM-Q06","IM-Q36"]);
       // The public export holds the started public question only; the end of the event stops private intake too.
       expect((await resultExport(event.code)).questions.map(question=>question.source_code)).toEqual(["IM-Q07"]);
+      // The day is closing once the last question in the running order is released.
+      expect(await publicSnapshot(event.code)).toMatchObject({closing:false});
+      await presenterTransition(event.code,"IM-Q47","open");
+      expect(await publicSnapshot(event.code)).toMatchObject({closing:true,private_released:3});
       await administer(event.id,"msacc",{action:"end"});
+      expect(await publicSnapshot(event.code)).toMatchObject({closing:false});
       await expect(vote(event.code,token,asked.id,"B")).rejects.toThrow("gesloten");
-      expect((await mine(event.code,token)).private_questions?.map(question=>question.accepting)).toEqual([false,false]);
+      await expect(saveProfile(event.code,token,profile)).rejects.toThrow("staat uit");
+      expect((await mine(event.code,token)).private_questions?.map(question=>question.accepting)).toEqual([false,false,false]);
     } finally {vi.unstubAllEnvs();}
   });
   it("requires a real AI commit and hides answers until reveal",async()=>{
