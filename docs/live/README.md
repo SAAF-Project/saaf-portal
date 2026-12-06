@@ -83,11 +83,27 @@ De module schrijft geen productiegegevens en maakt geen clouduploads vanuit deze
 
 ## SAAF Presenter · 8 december
 
-De panelset opent alle vragen tegelijk voor telefoons. Deelnemers geven per vraag één antwoord en mogen dat wijzigen tot de vraag sluit. De regiecues `present` en `reveal` sturen achtereenvolgens de vraag en de bevroren uitslag. Sluit open restvragen met `close_panel`. In Technology starten Q28–Q30 aan het einde van Albans presentatie. Q31–Q34 openen pas na de AI-interviewfilm voor het panel. Q34 is reserve.
+De telefoon is een invul-app. Elke vrijgegeven openbare vraag blijft daar zichtbaar, gegroepeerd per vragenronde (panelset), met het eigen antwoord erbij. Deelnemers kunnen een open vraag op elk moment later nog invullen of wijzigen. De telefoon springt niet mee met het zaalscherm en toont geen uitslagen. Die staan alleen op het scherm. In Technology starten Q28–Q30 aan het einde van Albans presentatie. Q31–Q34 openen pas na de AI-interviewfilm voor het panel. Q34 is reserve.
+
+### Regie-API (`/api/live/<code>/presenter`, Bearer-regietoken)
+
+| Cue | Effect | Herhalen |
+|---|---|---|
+| `open_panel` (`{panel}`) | Geeft de conceptvragen van de set vrij en zet het setoverzicht op het scherm. Andere sets blijven open; weigert niet omdat er iets anders openstaat. | Veilig: zet het overzicht terug, heropent geen expliciet gesloten vraag. |
+| `close_panel` (`{panel}`) | Haalt alleen het setoverzicht van het scherm. De vragen blijven invulbaar. | Veilig. |
+| `present` (`{question}`) | Zet een vrijgegeven vraag zonder uitslag op het scherm, ook uit een andere set. | Veilig. |
+| `reveal` (`{question}`) | Toont de live uitslag. Status wordt `revealed`. Een peiling blijft invulbaar (`accepting: true`); de telling loopt door. Een quizvraag (AI tegen de zaal) sluit bij onthullen. | Veilig: toont de uitslag opnieuw. |
+| `show` (`{question}`) | Zet een onthulde uitslag terug op het scherm. | Veilig. |
+| `open` (`{question}`) | Geeft één vraag vrij. Losse vragen zonder set (Q06, Q36, Q47, reserves Q25–Q27, quizvragen) blijven één tegelijk open: de volgende losse vraag sluit de vorige. | Veilig zolang de vraag open of onthuld is. Een gesloten vraag gaat niet opnieuw open (409). |
+| `close` (`{question}`) | Stopt de invoer voor die vraag. Een onthulde vraag blijft `revealed`. | Veilig. |
+
+GET `?question=<code>` geeft onder meer `status`, `accepting`, `active`, `display_results` en `question` (met `accepting` en, na onthullen, `counts`). GET `?panel=<key>` geeft `active` en de vragen van de set. Alleen `close` en het beëindigen van de bijeenkomst stoppen de invoer. De filmexport neemt onthulde vragen op; `closed_at` is dan het moment waarop de telling compleet is: de sluiting, anders het laatste antwoord of de onthulling. Zonder nieuwe antwoorden blijft die waarde gelijk.
+
+Vragen die vóór deze versie op een event zijn onthuld, hebben al een sluitmoment en blijven gesloten.
 
 De deelnemelink is publiek via HTTPS op het bestaande Vercel-portaal. Stel per Vercel-omgeving `LIVE_PUBLIC_ORIGIN` expliciet in op het canonieke adres (productie: `https://saaf-portal.vercel.app`). Stemverzoeken en de QR-code gebruiken die origin. In Vercel Preview is een afzonderlijke poolende Neon-URL in `LIVE_DATABASE_URL` verplicht. Productie kan de bestaande portalpool gebruiken of een eigen Live-pool. De browser van de deelnemer heeft geen Vercel-, GitHub- of Tailscale-login nodig. Controleer dat Deployment Protection de uiteindelijke openbare deelnemelink en bijbehorende API-routes laat passeren. Laat beheer achter de bestaande GitHub-login.
 
-Activeer een aparte testbijeenkomst, open de definitieve QR-link op een telefoon met wifi en Tailscale uit, stem, sluit vanuit Presenter en controleer de telling. Een beschermde of tijdelijke previewlink hoort niet in het draaipakket voor de zaal.
+Activeer een aparte testbijeenkomst, open de definitieve QR-link op een telefoon met wifi en Tailscale uit, stem, onthul vanuit Presenter, stem daarna nog een keer en controleer dat de telling meeloopt. Een beschermde of tijdelijke previewlink hoort niet in het draaipakket voor de zaal.
 
 - Pas op de geïsoleerde previewdatabase na de eerste Live-migratie ook `prisma/migrations/202612010001_saaf_presenter/migration.sql` en `prisma/migrations/202612040001_live_panels/migration.sql` toe. De lokale testdb en het lokale migratiescript gebruiken alle drie migraties. De bestaande dertien oefenvragen blijven beschikbaar. Gebruik **Imrans vijftig vragen importeren** en selecteer het private JSON-bestand. De vraagbank hoort niet in de publieke repository of in de Vercel-build.
 - Stel in de hostingomgeving `LIVE_PRESENTER_SECRET` (minimaal 32 willekeurige tekens) en `LIVE_PRESENTER_ORIGIN` (het HTTPS-adres van de afspeellaptop onder `.ts.net`) in. De eigenaar downloadt **Regietoken** in het beheer. Het token bedient uitsluitend één event op `/api/live/<code>/presenter`. Publiceer het nooit. Het exporttoken van de filmketen blijft afzonderlijk.
