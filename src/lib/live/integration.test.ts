@@ -105,17 +105,38 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
       await saveProfile(event.code,token,profile);
       await presenterTransition(event.code,"IM-Q06","open");
       const guest=await mine(event.code,token);
-      expect(guest.private_question?.text).toContain("budget");
-      expect(await publicSnapshot(event.code)).toMatchObject({question:null,participant_prompt:true});
+      const asked=guest.private_questions![0];
+      expect(asked).toMatchObject({source_code:"IM-Q06",accepting:true});
+      expect(asked.text).toContain("budget");
+      expect(await publicSnapshot(event.code)).toMatchObject({question:null,participant_prompt:true,private_released:1});
+      expect(JSON.stringify(await publicSnapshot(event.code))).not.toContain("budget");
       expect(await presenterStatus(event.code,"IM-Q06")).toMatchObject({question:null,participant_only:true});
-      await vote(event.code,token,guest.private_question!.id,"A");
+      await vote(event.code,token,asked.id,"A");
       await presenterTransition(event.code,"IM-Q06","close");
+      // Closing in the regie, or the next question on screen, no longer takes the private question off the phone.
+      expect((await mine(event.code,token)).private_questions).toMatchObject([{source_code:"IM-Q06",status:"closed",accepting:true}]);
+      await vote(event.code,token,asked.id,"B");
+      await vote(event.code,token,asked.id,"A");
+      // A public question on screen and the next private question leave the earlier one answerable.
+      await presenterTransition(event.code,"IM-Q07","start");
+      await presenterTransition(event.code,"IM-Q36","open");
+      const later=(await mine(event.code,token)).private_questions!;
+      expect(later.map(question=>[question.source_code,question.status,question.accepting])).toEqual([["IM-Q36","open",true],["IM-Q06","closed",true]]);
+      expect(await publicSnapshot(event.code)).toMatchObject({private_released:2});
+      const late=await join(event.code,undefined,"late-guest");
+      await vote(event.code,late,asked.id,"C");
+      await vote(event.code,late,later[0].id,later[0].options[0].value);
+      await presenterTransition(event.code,"IM-Q36","close");
       await expect(presenterTransition(event.code,"IM-Q06","reveal")).rejects.toThrow("Afgeschermde");
-      expect((await resultExport(event.code)).questions).toEqual([]);
       await expect(privateIntakeExport(event.id,"operator")).rejects.toThrow("Geen toegang");
-      expect((await privateIntakeExport(event.id,"msacc")).participants[0]).toMatchObject({
-        profile,answers:[{question_id:"IM-Q06",value:"A"}],
-      });
+      const shielded=(await privateIntakeExport(event.id,"msacc")).participants;
+      expect(shielded.find(participant=>participant.profile)).toMatchObject({profile,answers:[{question_id:"IM-Q06",value:"A"}]});
+      expect(shielded.find(participant=>!participant.profile)?.answers.map(answer=>answer.question_id).sort()).toEqual(["IM-Q06","IM-Q36"]);
+      // The public export holds the started public question only; the end of the event stops private intake too.
+      expect((await resultExport(event.code)).questions.map(question=>question.source_code)).toEqual(["IM-Q07"]);
+      await administer(event.id,"msacc",{action:"end"});
+      await expect(vote(event.code,token,asked.id,"B")).rejects.toThrow("gesloten");
+      expect((await mine(event.code,token)).private_questions?.map(question=>question.accepting)).toEqual([false,false]);
     } finally {vi.unstubAllEnvs();}
   });
   it("requires a real AI commit and hides answers until reveal",async()=>{
