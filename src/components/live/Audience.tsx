@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, Chart, Frame, JoinQr, LiveTransportError, type Counts } from "./Shared";
 import { profileFields, profileInterests } from "@/lib/live/profile";
+import { phoneRounds } from "@/lib/live/phone-order";
 type Answer = string | string[];
 type Question = {
   id:string; source_code?:string; text:string; type:string; status:string; accepting?:boolean; opened_at?:string;
+  position?:number; round_key?:string|null; round_title?:string|null; own?:boolean;
   options:{value:string; label:string; exclusive?:boolean}[]; max_selections?:number|null;
   response_count?:number; counts?:Counts|null;
   correct_answer?:string; ai_answer?:string; answer_source?:string; closed_at?:string; ai_commitment?:string;
@@ -60,6 +62,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
   });
   const [privateData,setPrivateData] = useState<Mine|null>(null);
   const privateCount = useRef(0);
+  const privateList = useRef<Question[]>([]);
   const releasedCount = (data?.rounds_released?.reduce((sum,round)=>sum+round.questions.length,0) ?? 0) + (privateData?.private_questions?.length ?? 0);
   useEffect(() => {
     tapGuard.current = true;
@@ -75,6 +78,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       setJoined(mine.joined);
       setPrivateData(mine);
       privateCount.current = mine.private_questions?.length ?? 0;
+      privateList.current = mine.private_questions ?? [];
       if (!mine.joined) return false;
       const answers = Object.fromEntries(mine.answers.map(a => [a.question_id, a.value]));
       setConfirmed(answers);
@@ -176,7 +180,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
     busyRef.current = {...busyRef.current, [id]: true};
     setBusy(busyRef.current);setMessage(null);
     // A round someone answers in stays unfolded, also once its last question is answered or a newer round arrives.
-    const roundKey = latestSnapshot.current?.rounds_released?.find(round => round.questions.some(item => item.id === id))?.key;
+    const roundKey = phoneRounds(latestSnapshot.current?.rounds_released ?? [], privateList.current).find(round => round.questions.some(item => item.id === id))?.key;
     if (roundKey) setExpanded(previous => previous[roundKey] === undefined ? {...previous, [roundKey]: true} : previous);
     try {
       const result = await api<{value:Answer}>("/api/live/"+code+"/vote",{question_id:id,value});
@@ -247,6 +251,7 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       <div className="live-question-meta">
         {question.source_code && <span className="live-option-tag">{question.source_code.replace("IM-","")}</span>}
         <span className="live-status">{typeLabel(question.type)}</span>
+        {question.own && <span className="live-status">For you · not shown on the big screen</span>}
         {data?.question?.id === question.id && data.event.status === "live" ? <span className="live-status"><span className="live-dot"/>On the big screen now</span>
           : !open && <span className="live-muted">Closed</span>}
       </div>
@@ -266,19 +271,20 @@ export function Audience({code, projector = false}: {code: string; projector?: b
       {checking ? <p className="live-note" role="status">We’re checking whether we received your answer.</p>
         : recorded ? <p className="live-note live-success" role="status">Your answer: {question.options.filter(o => [recorded].flat().includes(o.value)).map(o=>o.label).join(", ")}. {open ? "You can change it at any time." : ended ? "" : "This question is closed."}</p>
         : <p className="live-muted" role="status">{open ? "Not answered yet. You can answer at any time." : ended ? "Not answered." : "Not answered. This question is closed."}</p>}
+      {question.own && privateData?.private_notice && <p className="live-muted">{privateData.private_notice}</p>}
       {moved[question.id] && <p className="live-note" role="alert">A new question just appeared and moved this one. Tap your answer again.</p>}
       {message?.id === question.id && <p className="live-note live-error" role="alert">{message.text}</p>}
     </article>;
   }
   function phone() {
-    const rounds = data?.rounds_released ?? [];
-    // Private questions stay on the phone once asked. Their answers never reach the big screen.
-    const privateQuestions = privateData?.private_questions ?? [];
+    // Private questions stay on the phone once asked, in the round they were asked in. Their answers never
+    // reach the big screen. The newest question is always the first card, whoever it is for.
+    const rounds = phoneRounds(data?.rounds_released ?? [], (privateData?.private_questions ?? []).map(question => ({...question, own:true})));
     const contactEnabled = !!privateData?.profile_enabled;
     const ended = data?.event.status === "ended";
     const latest = rounds[0]?.key;
     return <>
-      {!rounds.length && !privateQuestions.length ? <div className="live-empty">
+      {!rounds.length ? <div className="live-empty">
         <h1 className="live-title">{ended ? "Thank you for taking part." : "Waiting for the first questions"}</h1>
         <p className="live-subtitle">{ended ? "The event has ended." : "Keep this page open. Each question appears here when it comes up on the big screen, and it stays here so you can answer it later."}</p>
         {data?.event.status === "live" && <p className="live-note live-success">{joined ? "You’re connected." : "Joining…"}</p>}
@@ -286,10 +292,6 @@ export function Audience({code, projector = false}: {code: string; projector?: b
         <h1 className="live-title">{ended ? "Thank you for taking part." : "Your questions"}</h1>
         <p className="live-subtitle">{ended ? "The event has ended. These are the answers you gave." : "The newest question is at the top. Answer whenever you like; you can change your answers all day. The results appear on the big screen."}</p>
         {contactEnabled && data?.closing && contactCard()}
-        {!!privateQuestions.length && <section aria-labelledby="private-questions">
-          <h2 className="live-panel-label" id="private-questions" style={{margin:"28px 0 0"}}>Questions for you <span className="live-muted">· not shown on the big screen</span></h2>
-          {privateQuestions.map(question => questionCard(question))}
-          {privateData?.private_notice && <p className="live-muted">{privateData.private_notice}</p>}</section>}
         {rounds.map(round => {
           const answered = round.questions.filter(question => confirmed[question.id]).length;
           const todo = ended ? 0 : round.questions.filter(question => isAccepting(question) && !confirmed[question.id]).length;

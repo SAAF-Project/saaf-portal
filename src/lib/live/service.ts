@@ -98,6 +98,17 @@ export async function mine(code: string, token?: string) {
   const released = enabled ? await getLivePrisma().liveQuestion.findMany({
     where:{eventId:event.id,participantOnly:true,status:{not:"draft"}},orderBy:[{openedAt:"desc"},{position:"desc"}],
   }) : [];
+  // A private question has no panel of its own. On the phone it belongs to the round of the public
+  // question just before it in the running order, so it takes its place there like any other question.
+  const running = released.length ? await getLivePrisma().liveQuestion.findMany({
+    where:{eventId:event.id,participantOnly:false,panelKey:{not:null}},orderBy:{position:"asc"},select:{position:true,panelKey:true},
+  }) : [];
+  const roundFor = (position: number) => {
+    let key = running[0]?.panelKey;
+    for (const item of running) if (item.position < position) key = item.panelKey;
+    const panel = livePanels.find(item => item.key === key);
+    return panel ? {round_key:panel.key, round_title:panel.audienceTitle} : {};
+  };
   return {
     joined:true,
     answers: participant.responses.filter(r => enabled || !r.question.participantOnly).map(r => ({
@@ -107,6 +118,7 @@ export async function mine(code: string, token?: string) {
       id:question.id, text:question.text, type:question.type, status:question.status,
       accepting:event.status === "live" && accepting(question), source_code:question.sourceCode,
       options:optionsFor(question, "en"), max_selections:question.maxSelections,
+      opened_at:question.openedAt?.toISOString(), position:question.position, ...roundFor(question.position),
     })),
     private_notice:enabled ? event.privateNotice : null,
     profile_enabled:enabled && event.status === "live",
@@ -194,12 +206,13 @@ export async function publicSnapshot(code: string) {
 // The phone is a fill-in app: every released public question, grouped per round, without results.
 async function releasedRounds(eventId: string) {
   const started = (q: Question) => q.openedAt?.getTime() ?? 0;
-  // Newest first: the question the room is answering now is at the top of the phone.
+  // Newest first: the question the room is answering now is at the top of the phone. A set released
+  // together runs from the highest number down, so the phone always reads from the bottom up.
   const released = (await getLivePrisma().liveQuestion.findMany({
     where:{eventId,participantOnly:false,status:{not:"draft"}},orderBy:{position:"asc"},
-  })).sort((a,b) => started(b)-started(a) || a.position-b.position);
+  })).sort((a,b) => started(b)-started(a) || b.position-a.position);
   const phone = (q: Question) => ({id:q.id,source_code:q.sourceCode,text:q.text,type:q.type,status:q.status,
-    accepting:accepting(q),opened_at:q.openedAt?.toISOString(),options:optionsFor(q,"en"),max_selections:q.maxSelections});
+    accepting:accepting(q),opened_at:q.openedAt?.toISOString(),position:q.position,options:optionsFor(q,"en"),max_selections:q.maxSelections});
   const groups = new Map<string,{key:string;title:string;questions:ReturnType<typeof phone>[]}>();
   for (const q of released) {
     const panel = livePanels.find(item => item.key === q.panelKey);

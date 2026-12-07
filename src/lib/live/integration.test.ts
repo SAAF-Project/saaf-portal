@@ -113,6 +113,10 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
       const guest=await mine(event.code,token);
       const asked=guest.private_questions![0];
       expect(asked).toMatchObject({source_code:"IM-Q06",accepting:true});
+      // On the phone it belongs to the round of the public question before it, not to a fixed spot at the top.
+      expect(asked).toMatchObject({round_key:"saaf",round_title:"Questions about SAAF"});
+      expect(typeof asked.position).toBe("number");
+      expect(asked.opened_at).toBeTruthy();
       expect(asked.text).toContain("budget");
       expect(await publicSnapshot(event.code)).toMatchObject({question:null,participant_prompt:true,private_released:1});
       expect(JSON.stringify(await publicSnapshot(event.code))).not.toContain("budget");
@@ -128,6 +132,7 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
       await presenterTransition(event.code,"IM-Q36","open");
       const later=(await mine(event.code,token)).private_questions!;
       expect(later.map(question=>[question.source_code,question.status,question.accepting])).toEqual([["IM-Q36","open",true],["IM-Q06","closed",true]]);
+      expect(later.map(question=>question.round_key)).toEqual(["innovators","saaf"]);
       expect(await publicSnapshot(event.code)).toMatchObject({private_released:2});
       const late=await join(event.code,undefined,"late-guest");
       await vote(event.code,late,asked.id,"C");
@@ -289,6 +294,8 @@ describe("Panel intake independent of display cues",()=>{
     await vote(event.code,token,q("Q14").id,"A");
     const phone=(await publicSnapshot(event.code)).rounds_released ?? [];
     expect(phone.map(r=>r.key)).toEqual(["opening","academia","technology-panel"]);
+    // A set released together runs from the highest number down: the phone always reads from the bottom up.
+    expect(phone.find(r=>r.key==="academia")?.questions.map(q=>q.source_code)).toEqual(["IM-Q20","IM-Q19","IM-Q18","IM-Q17","IM-Q16","IM-Q15","IM-Q14"]);
     expect(phone.find(r=>r.key==="technology-panel")?.questions.every(q=>q.accepting)).toBe(true);
     expect(phone.find(r=>r.key==="opening")?.questions.map(q=>q.source_code)).toEqual(["IM-Q01"]);
     expect(JSON.stringify(phone)).not.toContain("counts");
@@ -386,7 +393,7 @@ describe("Panel intake independent of display cues",()=>{
     // The welcome set can still go to the phones in one cue, without showing a question.
     await presenterPanelTransition(event.code,"arrival","open_panel");
     expect(await publicSnapshot(event.code)).toMatchObject({question:null,panel:{key:"arrival"}});
-    expect((await publicSnapshot(event.code)).rounds_released?.[0]).toMatchObject({key:"arrival",questions:[{source_code:"IM-R01"},{source_code:"IM-R02"},{source_code:"IM-R03"}]});
+    expect((await publicSnapshot(event.code)).rounds_released?.[0]).toMatchObject({key:"arrival",questions:[{source_code:"IM-R03"},{source_code:"IM-R02"},{source_code:"IM-R01"}]});
     await administer(event.id,"msacc",{action:"end"});
     await expect(presenterTransition(event.code,"IM-Q09","start")).rejects.toThrow("niet live");
     await expect(vote(event.code,token,q("Q07").id,"A")).rejects.toThrow("gesloten");
