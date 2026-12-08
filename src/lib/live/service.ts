@@ -274,6 +274,13 @@ export async function administer(id: string, username: string, input: Record<str
       await tx.liveQuestion.updateMany({ where: { eventId: id, status: "revealed", closedAt: null }, data: { closedAt: now } });
       return tx.liveEvent.update({ where: { id }, data: { status: "ended", activePanelKey:null } });
     }
+    if (action === "reopen") {
+      // An event ended by mistake goes back to live with the same link, QR code and presenter token.
+      // Answers stay; polls and private questions accept again, a closed quiz stays closed.
+      if (!isOwner(event, username)) throw new LiveError("Alleen de eigenaar heropent een bijeenkomst.", 403);
+      if (event.status !== "ended") throw new LiveError("Alleen een beëindigde bijeenkomst kan worden heropend.", 409);
+      return tx.liveEvent.update({ where: { id }, data: { status: "live" } });
+    }
     if (action === "delete_event") {
       if (!isOwner(event, username) || event.status !== "draft") throw new LiveError("Alleen de eigenaar kan een concept verwijderen.", 409);
       return tx.liveEvent.delete({ where: { id } });

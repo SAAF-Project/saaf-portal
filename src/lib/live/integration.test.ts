@@ -240,6 +240,20 @@ describe("SAAF Live service + PostgreSQL semantics (isolated PGlite)",()=>{
     await administer(real.id,"msacc",{action:"publish"});
     await expect(administer(real.id,"msacc",{action:"reset_rehearsal"})).rejects.toThrow("oefenbijeenkomst");
   });
+  it("reopens an ended event with its answers, and only for the owner",async()=>{
+    const {event,question}=await fixture("choice");
+    await administer(event.id,"msacc",{action:"start",question_id:question.id});
+    const token=await join(event.code,undefined,"test");await vote(event.code,token,question.id,"A");
+    await expect(administer(event.id,"msacc",{action:"reopen"})).rejects.toThrow("beëindigde");
+    await administer(event.id,"msacc",{action:"end"});
+    await expect(vote(event.code,token,question.id,"B")).rejects.toThrow();
+    await expect(administer(event.id,"operator",{action:"reopen"})).rejects.toThrow("eigenaar");
+    await administer(event.id,"msacc",{action:"reopen"});
+    expect((await publicSnapshot(event.code)).event.status).toBe("live");
+    await vote(event.code,token,question.id,"B");
+    expect((await mine(event.code,token)).answers.find(a=>a.question_id===question.id)?.value).toBe("B");
+    expect(await prisma.liveResponse.count({where:{questionId:question.id}})).toBe(1);
+  });
   it("stops quiz intake at reveal so the score cannot change",async()=>{
     const {event,question}=await fixture();
     await administer(event.id,"operator",{action:"commit_ai",question_id:question.id,answer:"B",source:"Synthetic model run"});
