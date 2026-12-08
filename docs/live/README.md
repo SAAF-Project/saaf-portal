@@ -104,6 +104,8 @@ Een openbare peiling sluit nooit: `accepting` is waar voor elke vrijgegeven peil
 
 ### Oefenronde leegmaken
 
+De eigenaar kan een beëindigde bijeenkomst heropenen (**Bijeenkomst heropenen**, actie `reopen`). Link, QR-code en regietoken blijven gelijk, gegeven antwoorden blijven bewaard en vrijgegeven peilingen en afgeschermde vragen nemen weer antwoorden aan. Een gesloten quizvraag blijft dicht.
+
 De eigenaar kan in het beheer een oefenbijeenkomst leegmaken (**Oefenronde leegmaken**, actie `reset_rehearsal`). Dat werkt alleen als de eventcode met `test-` begint. Alle vragen gaan terug naar concept, oefenstemmen en oefendeelnemers worden gewist en een beëindigde oefenbijeenkomst staat weer live. Link, QR-code en regietoken blijven gelijk. Een echte bijeenkomst kan niet worden leeggemaakt.
 
 De deelnemelink is publiek via HTTPS op het bestaande Vercel-portaal. Stel per Vercel-omgeving `LIVE_PUBLIC_ORIGIN` expliciet in op het canonieke adres (productie: `https://saaf-portal.vercel.app`). Stemverzoeken en de QR-code gebruiken die origin. In Vercel Preview is een afzonderlijke poolende Neon-URL in `LIVE_DATABASE_URL` verplicht. Productie kan de bestaande portalpool gebruiken of een eigen Live-pool. De browser van de deelnemer heeft geen Vercel-, GitHub- of Tailscale-login nodig. Controleer dat Deployment Protection de uiteindelijke openbare deelnemelink en bijbehorende API-routes laat passeren. Laat beheer achter de bestaande GitHub-login.
