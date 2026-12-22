@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RepoStandards } from "../../../lib/repo-standards";
-import { buildItems, coverage, itemForPlan, layerCounts, type ItemPlan } from "./items";
+import { buildItems, coverage, itemForPlan, layerCounts, repoSummary, type ItemPlan } from "./items";
 import { mergeAgent, normaliseManifest, parseMapAgent } from "./normalise";
 
 // Synthetic data only.
@@ -69,6 +69,31 @@ describe("buildItems", () => {
     const item = r.items[0];
     expect(item.kind === "agent" && item.plan?.slug).toBe("p1");
     expect(item.kind === "agent" && item.mismatches.map((m) => m.field)).toEqual(["island"]);
+  });
+});
+
+describe("repoSummary", () => {
+  const summary = (agents: Parameters<typeof buildItems>[0], repos: RepoStandards[] | null, discovery = false) => repoSummary(buildItems(agents, repos, [], PARTS, discovery).items, repos);
+
+  it("adds the repos up: shown as agents, not on the public Living Map, no agent.yaml", () => {
+    expect(summary([agent("a"), agent("b")], [board("a", true), board("b", true), board("c", true), board("d", true), board("e")])).toBe(
+      "Of the 5 repos, 2 are shown as agents. The other 3 are under Repos: 2 have an agent.yaml that isn't on the public Living Map yet, and 1 has no agent.yaml.",
+    );
+  });
+
+  it("names every reason, and an unusable file only when discovery is on", () => {
+    expect(summary([agent("a")], [board("a", true), board("c", true), board("d", null), board("e")], true)).toBe(
+      "Of the 4 repos, 1 is shown as an agent. The other 3 are under Repos: 1 has no agent.yaml, 1 has an agent.yaml that can't be used, and 1 could not be checked.",
+    );
+  });
+
+  it("does not count an agent outside the list of repos, nor a repo that is only named as a dependency", () => {
+    expect(summary([agent("a"), agent("elsewhere"), ghost], [board("a", true), board("ghost", true)])).toBe("Of the 2 repos, 1 is shown as an agent. 1 is only named as a dependency.");
+  });
+
+  it("says nothing without a list of repos", () => {
+    expect(summary([agent("a")], null)).toBeNull();
+    expect(summary([agent("a")], [])).toBeNull();
   });
 });
 

@@ -123,3 +123,31 @@ export function itemForPlan(items: BoardItem[], slug: string): BoardItem | undef
   const agents = items.filter((i): i is AgentItem => i.kind === "agent" && i.plan?.slug === slug).sort((a, b) => Number(b.plan?.primary) - Number(a.plan?.primary));
   return agents[0] ?? items.find((i) => i.kind === "repo" && i.plan?.slug === slug) ?? items.find((i) => i.kind === "plan" && i.plan.slug === slug);
 }
+
+/**
+ * One line that adds the repo numbers up: every repo of the organisation is an agent here, or under Repos for a reason.
+ * Null while the list of repos is not available. Counted from the board's own items, so it cannot disagree with them.
+ */
+export function repoSummary(items: BoardItem[], repos: Pick<RepoStandards, "name">[] | null): string | null {
+  if (!repos?.length) return null;
+  const onBoard = new Set(repos.map((r) => repoKey(r.name)));
+  const agents = items.filter((i): i is AgentItem => i.kind === "agent" && onBoard.has(repoKey(i.agent.repo)));
+  const named = agents.filter((i) => i.agent.status === "unmapped").length;
+  const asAgents = agents.length - named;
+  const rows = items.filter((i): i is RepoItem => i.kind === "repo");
+  const n = (state: YamlState) => rows.filter((r) => r.agentYaml === state).length;
+  const have = (count: number) => (count === 1 ? "has" : "have");
+  const are = (count: number) => (count === 1 ? "is" : "are");
+  const [unlisted, missing, unusable, unknown] = [n("unlisted"), n("missing"), n("unusable"), n("unknown")];
+  const reasons = [
+    unlisted && `${unlisted} ${have(unlisted)} an agent.yaml that isn't on the public Living Map yet`,
+    missing && `${missing} ${have(missing)} no agent.yaml`,
+    unusable && `${unusable} ${have(unusable)} an agent.yaml that can't be used`,
+    unknown && `${unknown} could not be checked`,
+  ].filter((r): r is string => !!r);
+  const list = reasons.length > 1 ? `${reasons.slice(0, -1).join(", ")}, and ${reasons[reasons.length - 1]}` : reasons[0];
+  const parts = [`Of the ${repos.length} repos, ${asAgents === 1 ? "1 is shown as an agent" : `${asAgents} are shown as agents`}.`];
+  if (named) parts.push(`${named} ${are(named)} only named as a dependency.`);
+  if (rows.length) parts.push(`The other ${rows.length} ${are(rows.length)} under Repos: ${list}.`);
+  return parts.join(" ");
+}

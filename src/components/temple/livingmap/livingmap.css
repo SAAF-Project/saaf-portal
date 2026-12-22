@@ -39,6 +39,7 @@
   .lm-empty { margin: 0; padding: 8px 2px; color: var(--muted); font-size: 12.5px; }
 
   .lm-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 7px 9px 8px 10px; background: var(--glass); color: inherit; border: 1px solid var(--border); border-left: 4px solid var(--lm-stage, var(--border)); border-radius: 10px; text-align: left; font: inherit; cursor: pointer; transition: background-color 0.2s, border-color 0.2s; }
+  .lm-card, .lm-row { scroll-margin-top: 30px; /* clear of the column title that stays put */ }
   .lm-card:hover { background: var(--hover); }
   .lm-card[aria-pressed="true"] { background: var(--hover); border-color: var(--text); border-left-color: var(--lm-stage, var(--text)); }
   .lm-card[data-ghost] { opacity: 0.75; }
@@ -72,7 +73,7 @@
   .lm-jumpto { display: inline-flex; align-items: baseline; gap: 5px; padding: 1px 9px; background: none; color: inherit; border: 1px solid var(--border); border-radius: 999px; font: inherit; font-size: 11.5px; cursor: pointer; }
   .lm-jumpto:hover { background: var(--hover); }
   .lm-jumpto[data-empty] { color: var(--muted); }
-  .lm-jumpname { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lm-jumpname { white-space: nowrap; }
 
   /* the last column, "Not placed in a part yet", is a full-width band so it does not become one very long column */
   .lm-col[data-col="not-placed"] { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 12px; align-items: start; }
@@ -123,8 +124,14 @@
     .lm-search { max-width: none; flex: 1 1 100%; }
     /* a sheet is open: give the board all the room there is */
     &.panel-open .lm-head, &.panel-open .lm-filters, &.panel-open .lm-jump { display: none; }
+    /* and make the cards one short block each, so more than two fit; the repo name is in the sheet */
+    &.panel-open .lm-repo { display: none; }
+    &.panel-open .lm-card { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 6px 9px; min-height: 36px; }
+    &.panel-open .lm-badges { margin-top: 0; }
+    &.panel-open .lm-col { gap: 4px; }
+    &.panel-open .lm-col h2 { font-size: 11px; padding: 2px 0; }
     /* one part per row, reached from the strip, which scrolls sideways */
-    .lm-jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+    .lm-jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding: 0 28px 2px 0; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); /* fades out: there is more to the right */ }
     .lm-jumpto { flex: none; min-height: 36px; align-items: center; }
     .lm-cols { grid-template-columns: 1fr; gap: 12px; }
     .lm-chip, .lm-search { min-height: 36px; }

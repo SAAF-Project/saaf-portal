@@ -67,7 +67,7 @@ export const FLAGS: { id: Flag; label: string; hint: string }[] = [
   { id: "unconfirmed", label: "Unconfirmed", hint: "The owners have not confirmed the part and maturity, or the agent is only a seed" },
   { id: "issues", label: "Public checks failing", hint: "The public Living Map's own checks found something" },
   { id: "slots", label: "Looking for people", hint: "The owners are looking for contributors" },
-  { id: "differs", label: "Sources differ", hint: "The plan, the public map and the agent.yaml do not all say the same" },
+  { id: "differs", label: "Sources differ", hint: "The plan, the public Living Map and the agent.yaml do not all say the same" },
 ];
 
 export interface AgentFilter {

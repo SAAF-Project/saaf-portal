@@ -94,11 +94,16 @@ describe("Living Map board", () => {
 
   it("with discovery off, labels a repo that has an agent.yaml but is not on the public map as such", () => {
     const off = text(render(payload([own("alpha")], { discovery: false }), { layers: ON }));
-    expect(off).toContain("not on the public map");
+    expect(off).toContain("not on the public Living Map");
+    expect(off).not.toContain("not on the public map");
     expect(off).not.toContain("agent.yaml not used");
     const on = text(render(payload([own("alpha")], { discovery: true }), { layers: ON }));
     expect(on).toContain("agent.yaml not usable");
-    expect(off).toMatch(/\d+ of the repos with an agent\.yaml are not on the public Living Map yet/); // reconciles the headline with the agent count
+    expect(off).toMatch(/Of the \d+ repos, \d+ (is shown as an agent|are shown as agents)\. The other \d+ (is|are) under Repos: /); // adds the repo numbers up
+  });
+
+  it("says that confirmed also covers a file without a confirmed line", () => {
+    expect(text(render(payload([own("alpha")])))).toContain("or the file has no confirmed line; nothing here verifies that.");
   });
 
   it("opens with coverage as the headline: repos with an agent.yaml, plans with code, agents confirmed", () => {

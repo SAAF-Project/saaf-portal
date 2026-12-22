@@ -13,7 +13,7 @@ import type { VisualProps } from "../views";
 import { agentTags, columnsFor, DEFAULT_LAYERS, FLAGS, isFiltering, NO_FILTER, NOT_PLACED, pickItem, selectedItemId, shownItem, toggle, type AgentFilter, type Column, type Layers, type Picked } from "./board";
 import { panelContentFor } from "./Detail";
 import { shortRepo, whenUtc } from "./format";
-import { buildItems, coverage, layerCounts, type AgentItem, type BoardItem, type PlanItem, type RepoItem } from "./items";
+import { buildItems, coverage, layerCounts, repoSummary, type AgentItem, type BoardItem, type PlanItem, type RepoItem } from "./items";
 import { islandLabeller } from "./panel";
 import type { LivingMapPayload } from "./types";
 import { useLivingMap } from "./useLivingMap";
@@ -32,7 +32,7 @@ import "./livingmap.css";
 
 const stageColor = (maturity: string | null) => STAGES.find((s) => s.key === maturity)?.color ?? UNKNOWN_COLOR;
 
-const REPO_TAG = { missing: "no agent.yaml yet", unusable: "agent.yaml not usable", unlisted: "not on the public map", unknown: "could not be checked" } as const;
+const REPO_TAG = { missing: "no agent.yaml yet", unusable: "agent.yaml not usable", unlisted: "not on the public Living Map", unknown: "could not be checked" } as const;
 const PLAN_TAG: Record<string, string> = { missing: "no repo yet", "not-needed": "no repo needed", "main-repo": "code in the main repo", dedicated: "repo not on the board", duplicate: "repos not on the board" };
 
 interface BoardProps {
@@ -79,7 +79,7 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
   const agents = useMemo(() => payload?.agents ?? [], [payload]);
   const partIds = useMemo(() => new Set(data.parts.filter((p) => p.kind !== "annex" && p.kind !== "quarry").map((p) => p.id)), [data.parts]);
   const { items } = useMemo(() => buildItems(agents, repos, data.plans, partIds, payload?.discovery !== false), [agents, repos, data.plans, partIds, payload?.discovery]);
-  const unlistedCount = useMemo(() => items.filter((i) => i.kind === "repo" && i.agentYaml === "unlisted").length, [items]);
+  const summary = useMemo(() => repoSummary(items, repos), [items, repos]);
   const byRepo = useMemo(() => new Map(agents.map((a) => [a.repo.toLowerCase(), a])), [agents]);
   const islandLabel = useMemo(() => islandLabeller(payload, data.parts), [payload, data.parts]);
   const columns = useMemo(() => columnsFor(items, data.parts, layers, filter), [items, data.parts, layers, filter]);
@@ -115,6 +115,11 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
     setPanelContent?.(content);
   }, [content, setPanelContent]);
   useEffect(() => () => setPanelContent?.(null), [setPanelContent]);
+
+  // On a narrow screen the details open as a sheet over the board: keep the chosen item in sight above it.
+  useEffect(() => {
+    if (highlighted && panelOpen) root.current?.querySelector<HTMLElement>('[aria-pressed="true"]:is(.lm-card, .lm-row)')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [highlighted, panelOpen]);
 
   const pick = (item: BoardItem) => {
     const next = pickItem(item.id, highlighted, focus);
@@ -202,13 +207,9 @@ export function LivingMapBoard({ payload, repos, loaded, data, focus, onFocus, p
             {" "}
             <a className="lm-publink" href={PUBLIC_LIVING_MAP_URL} target="_blank" rel="noreferrer">Open the public Living Map ↗</a>
           </p>
-          {loaded && unlistedCount > 0 && (
-            <p className="lm-notes">
-              {unlistedCount} of the repos with an agent.yaml are not on the public Living Map yet, so they are not shown as agents here. Switch on Repos to see them.
-            </p>
-          )}
+          {loaded && !failed && summary && <p className="lm-notes">{summary}</p>}
           <p className="lm-notes">
-            agent.yaml is the file where an agent describes itself. Confirmed means its owners say they have checked its part and maturity; nothing here verifies that.
+            agent.yaml is the file where an agent describes itself. Confirmed means its owners say they have checked its part and maturity, or the file has no confirmed line; nothing here verifies that.
           </p>
         </header>
 
