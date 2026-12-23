@@ -1,11 +1,13 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import type { Theme } from "./colors";
 import type { Matcher } from "./filters";
+import type { PanelOverride } from "./panelContent";
 import type { RelationEdge } from "./relations";
 import type { Focus, ProgressData } from "./types";
 import type { VisualisationManifest } from "./visualisation";
 import dependenciesPreview from "./views/dependencies/preview.jpg";
 import islandsPreview from "./views/islands/preview.jpg";
+import livingMapPreview from "./views/living-map/preview.jpg";
 import standardsPreview from "./views/standards/preview.jpg";
 import templePreview from "./views/temple/preview.jpg";
 
@@ -29,6 +31,8 @@ export interface VisualProps {
   onInfo: (topic?: "relations") => void; // opens "How this is calculated", optionally at one topic
   panelOpen?: boolean; // the side panel (a sheet on a phone) is open: a view that frames itself leaves room for it
   onReady?: () => void; // the picture has been drawn, textures and all: render <ViewReady onReady={onReady} /> last
+  /** Shows the view's own item in the side panel (and opens the panel); null puts the panel of the focus back. Cleared by the engine when the view changes. */
+  setPanelContent?: (content: PanelOverride | null) => void;
 }
 
 /** A visualisation as the app uses it: what it says about itself (visualization.yaml) plus the code that draws it. */
@@ -51,6 +55,7 @@ export const REGISTRY: { id: string; preview: string | { src: string }; componen
   { id: "islands", preview: islandsPreview, component: lazy(() => import("./landscape/Landscape").then((m) => ({ default: m.Landscape }))) },
   { id: "dependencies", preview: dependenciesPreview, component: lazy(() => import("./flow/Flow").then((m) => ({ default: m.Flow }))) },
   { id: "standards", preview: standardsPreview, component: lazy(() => import("./standards/WallView").then((m) => ({ default: m.StandardsWallView }))) },
+  { id: "living-map", preview: livingMapPreview, component: lazy(() => import("./livingmap/LivingMapView").then((m) => ({ default: m.LivingMapView }))) },
 ];
 
 /**
